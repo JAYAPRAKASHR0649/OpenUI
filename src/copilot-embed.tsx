@@ -1,21 +1,48 @@
 import { createRoot, type Root } from "react-dom/client";
-import App from "./App";
+import App, { type AppProps } from "./App";
+import {
+    DEFAULT_CLINICAL_CONTEXT,
+    type ClinicalApplicationContext,
+} from "./ClinicalContext.types";
+import { getOpenUISystemPrompt } from "./openui/library";
 
-const roots = new Map<string, Root>();
+export type MountOptions = Omit<AppProps, "patientHealthId">;
 
+const DEFAULT_CONTAINER_ID = "b1-body";
+interface MountedRoot {
+    container: HTMLElement;
+    root: Root;
+}
 
-// Mount CopilotKit
+const roots = new Map<string, MountedRoot>();
+
+function resolveTargetContainer(containerId: string): HTMLElement | null {
+    const byId = document.getElementById(containerId);
+    if (byId) return byId;
+
+    if (containerId === DEFAULT_CONTAINER_ID) {
+        return document.querySelector<HTMLElement>(
+            '[data-block="AIFlow.PatientCareAgent"] .ca-panel > [id$="-body"]'
+        );
+    }
+
+    return null;
+}
+
+// Mount CopilotKit + OpenUI into an OutSystems container
 
 export function mount(
-    containerId: string,
-    patientHealthId: string = ""
+    containerId: string = DEFAULT_CONTAINER_ID,
+    patientHealthId: string = "",
+    options: MountOptions = {}
 ) {
-    const container = document.getElementById(containerId);
+    const targetId = containerId?.trim() || DEFAULT_CONTAINER_ID;
+    const container = resolveTargetContainer(targetId);
 
     if (!container) {
         console.error(
             "CopilotKit container not found:",
-            containerId
+            targetId
         );
 
         return;
@@ -24,22 +51,38 @@ export function mount(
     // Normalize PatientHealthId
 
     const normalizedPatientHealthId = patientHealthId.trim();
+    const resolvedMode = options.mode ?? "embedded";
+    const resolvedHideHeader =
+        options.hideHeader ?? Boolean(container.closest(".ca-panel"));
+    const rootKey = container.id || targetId;
+
+    const element = (
+        <App
+            key={`${normalizedPatientHealthId}:${resolvedMode}:${options.transport ?? ""}:${options.agentId ?? ""}:${options.cloudUrl ?? ""}`}
+            patientHealthId={normalizedPatientHealthId}
+            mode={resolvedMode}
+            transport={options.transport}
+            publicApiKey={options.publicApiKey}
+            agentId={options.agentId}
+            cloudUrl={options.cloudUrl}
+            agentHeaders={options.agentHeaders}
+            hideHeader={resolvedHideHeader}
+        />
+    );
 
 
     // Update an existing React application
 
-    const existingRoot = roots.get(containerId);
+    const existingRoot = roots.get(rootKey);
 
     if (existingRoot) {
+        if (existingRoot.container === container && container.isConnected) {
+            existingRoot.root.render(element);
+            return;
+        }
 
-        existingRoot.render(
-            <App
-                key={normalizedPatientHealthId}
-                patientHealthId={normalizedPatientHealthId}
-            />
-        );
-
-        return;
+        existingRoot.root.unmount();
+        roots.delete(rootKey);
     }
 
 
@@ -47,27 +90,56 @@ export function mount(
 
     const root = createRoot(container);
 
-    roots.set(containerId, root);
+    roots.set(rootKey, { container, root });
 
-    root.render(
-        <App
-            key={normalizedPatientHealthId}
-            patientHealthId={normalizedPatientHealthId}
-        />
+    root.render(element);
+}
+
+
+// Push or update OutSystems clinical context into the mounted widget
+
+export function setContext(
+    context: Partial<ClinicalApplicationContext> & {
+        data?: Record<string, unknown>;
+    }
+) {
+    const nextContext: ClinicalApplicationContext = {
+        ...DEFAULT_CLINICAL_CONTEXT,
+        ...context,
+        data: context.data ?? {},
+    };
+
+    window.LuveloClinicalContext = nextContext;
+    window.dispatchEvent(
+        new CustomEvent("luvelo:context-updated", {
+            detail: nextContext,
+        })
     );
+}
+
+
+// Return the OpenUI Lang system prompt for backend / CopilotKit Cloud agent setup
+
+export function getOpenUIPrompt(): string {
+    return getOpenUISystemPrompt();
 }
 
 
 // Unmount CopilotKit
 
-export function unmount(containerId: string) {
+export function unmount(containerId: string = DEFAULT_CONTAINER_ID) {
 
-    const root = roots.get(containerId);
+    const targetId = containerId?.trim() || DEFAULT_CONTAINER_ID;
+    const container = resolveTargetContainer(targetId);
+    const rootKey = container?.id || targetId;
+    const mountedRoot = roots.get(rootKey) ?? roots.get(targetId);
 
-    if (root) {
-
-        root.unmount();
-
-        roots.delete(containerId);
+    if (mountedRoot) {
+        mountedRoot.root.unmount();
+        for (const [key, value] of roots) {
+            if (value === mountedRoot) {
+                roots.delete(key);
+            }
+        }
     }
 }

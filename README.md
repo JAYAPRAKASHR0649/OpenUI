@@ -1,6 +1,28 @@
 # React + TypeScript + Vite
 
+## CopilotKit Cloud attachments
+
+Chat attachments are read as Base64 in the browser and passed through
+CopilotKit's `attachments.onUpload` handler. CopilotKit converts these into
+AG-UI multimodal content parts and sends them with the chat request through the
+configured CopilotKit Cloud provider. Attachment analysis therefore depends on
+the configured Cloud agent and its model's supported file modalities and
+formats; this client does not call a separate Luvelo REST or WebSocket service
+as a fallback.
+
+Voice transcription is unavailable in this Cloud-only build. The microphone
+control reports that limitation; it does not send audio to an external
+transcription endpoint.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+
+## OutSystems embed
+
+Replace the `OpenGuiTest` OnReady JavaScript with
+[`outsystems/OpenGuiTest-OnReady.js`](./outsystems/OpenGuiTest-OnReady.js).
+It mounts the existing `copilotkit-container` with the fixed CopilotKit Cloud
+endpoint and cleans up the React root when OutSystems removes the screen.
+Do not pass an `agentUrl`.
 
 Currently, two official plugins are available:
 

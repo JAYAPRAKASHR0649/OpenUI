@@ -1,21 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
-const TRANSCRIPTION_URL =
-    "https://dev.luvelo.org/CloneOfOutpatient_0112/rest/SpeechToTextAPI/Transcribe";
+type RecordingStatus = "idle" | "recording";
 
-type RecordingStatus =
-    | "idle"
-    | "recording"
-    | "transcribing";
-
-interface SpeechToTextOptions {
-    onTranscription: (text: string) => void;
-}
-
-export function useSpeechToText({
-    onTranscription
-}: SpeechToTextOptions) {
-
+export function useSpeechToText() {
     const [status, setStatus] =
         useState<RecordingStatus>("idle");
 
@@ -33,9 +20,6 @@ export function useSpeechToText({
     const busyRef = useRef(false);
 
     const mountedRef = useRef(true);
-
-    const abortRef =
-        useRef<AbortController | null>(null);
 
 
     // Release microphone
@@ -68,143 +52,16 @@ export function useSpeechToText({
     }
 
 
-    // Generate matching file extension
-
-    function getFileExtension(
-        contentType: string
-    ): string {
-
-        if (contentType.includes("webm")) {
-            return "webm";
-        }
-
-        if (contentType.includes("mp4")) {
-            return "m4a";
-        }
-
-        if (contentType.includes("ogg")) {
-            return "ogg";
-        }
-
-        if (contentType.includes("wav")) {
-            return "wav";
-        }
-
-        if (contentType.includes("mpeg")) {
-            return "mp3";
-        }
-
-        throw new Error("Unsupported audio format.");
-
-    }
-
-
-    // Send recorded audio directly to OutSystems
-
-    async function transcribeAudio(
-        audioBlob: Blob
-    ) {
-
-        setStatus("transcribing");
-
-        const controller = new AbortController();
-
-        abortRef.current = controller;
-
-        const timeout = window.setTimeout(
-            () => controller.abort(),
-            60000
+    function reportTranscriptionUnavailable(audioBlob: Blob) {
+        audioChunksRef.current = [];
+        busyRef.current = false;
+        if (!mountedRef.current) return;
+        setStatus("idle");
+        setError(
+            audioBlob.size > 0
+                ? "Voice transcription is unavailable in cloud-only mode. Please type your message instead."
+                : "No audio was recorded."
         );
-
-        try {
-
-            if (audioBlob.size === 0) {
-                throw new Error("No audio was recorded.");
-            }
-
-            const contentType =
-                audioBlob.type.split(";")[0];
-
-            const extension =
-                getFileExtension(contentType);
-
-            const fileName =
-                `recording.${extension}`;
-
-            const response = await fetch(
-                TRANSCRIPTION_URL,
-                {
-                    method: "POST",
-
-                    headers: {
-                        "Content-Type":
-                            "application/octet-stream",
-
-                        "X-File-Name":
-                            fileName,
-
-                        "X-Audio-Type":
-                            contentType
-                    },
-
-                    body: audioBlob,
-
-                    signal: controller.signal
-                }
-            );
-
-            if (!response.ok) {
-
-                throw new Error(
-                    `Transcription failed: ${response.status}`
-                );
-
-            }
-
-            const text = (await response.text()).trim();
-
-            if (!text) {
-
-                throw new Error(
-                    "No speech was detected."
-                );
-
-            }
-
-            if (mountedRef.current) {
-
-                onTranscription(text);
-
-            }
-
-        } catch (err) {
-
-            if (mountedRef.current) {
-
-                setError(
-                    err instanceof Error
-                        ? err.message
-                        : "Unable to transcribe audio."
-                );
-
-            }
-
-        } finally {
-
-            window.clearTimeout(timeout);
-
-            abortRef.current = null;
-
-            busyRef.current = false;
-
-            audioChunksRef.current = [];
-
-            if (mountedRef.current) {
-                setStatus("idle");
-            }
-
-        }
-
     }
 
 
@@ -301,7 +158,7 @@ export function useSpeechToText({
 
                 if (mountedRef.current) {
 
-                    void transcribeAudio(audioBlob);
+                    reportTranscriptionUnavailable(audioBlob);
 
                 }
 
@@ -387,8 +244,6 @@ export function useSpeechToText({
 
             mountedRef.current = false;
 
-            abortRef.current?.abort();
-
             const recorder = mediaRecorderRef.current;
 
             if (recorder) {
@@ -425,8 +280,6 @@ export function useSpeechToText({
         error,
 
         isRecording: status === "recording",
-
-        isTranscribing: status === "transcribing",
 
         startRecording,
 

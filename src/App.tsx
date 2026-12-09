@@ -1,12 +1,14 @@
 import {
+    Component,
     createContext,
     useContext,
     useState,
     useRef,
     useEffect,
     useCallback,
+    useMemo,
     type ComponentProps,
-    type MutableRefObject,
+    type ReactNode,
 } from "react";
 import {
     CopilotKitProvider,
@@ -16,9 +18,20 @@ import {
     CopilotChatMessageView,
     CopilotChatAttachmentQueue,
     useAgent,
+    useAgentContext,
     useCopilotKit,
+    type CopilotKitCoreErrorCode,
 } from "@copilotkit/react-core/v2";
+import {
+    COPILOTKIT_CONFIG,
+    classifyTransportError,
+    resolveTransportConfig,
+    type TransportMode,
+} from "./transport";
 import A2UIResponse, { readA2UI } from "./components/A2UIResponse";
+import OpenUIResponse from "./components/OpenUIResponse";
+import { looksLikeOpenUIStreaming, readOpenUI } from "./openui/detect";
+import { getOpenUISystemPrompt } from "./openui/library";
 import ClinicalContext from "./ClinicalContext";
 import { useClinicalContext } from "./useClinicalContext";
 import PatientContextCard from "./components/PatientContextCard";
@@ -33,26 +46,11 @@ import "./AttachmentProgress.css";
 import "./ChatPolish.css";
 import "./components/PatientHeader.css";
 import { luveloCatalog } from "./a2ui/catalog";
-const AGENT_ID = "patient-care-agent";
-const NEGOTIATE_URL = "https://dev.luvelo.org/DxGpt_IS/rest/WebSocket/NegotiateWebSocket";
+const AGENT_ID = COPILOTKIT_CONFIG.agentId;
 type ChatInputProps = ComponentProps<typeof CopilotChatInput>;
 type ChatViewProps = ComponentProps<typeof CopilotChatView>;
 type ChatMessage = NonNullable<ChatViewProps["messages"]>[number];
 type MessageFilter = NonNullable<ComponentProps<typeof CopilotKitProvider>["messageFilter"]>;
-interface NegotiateResponse {
-    IsSuccess: boolean;
-    WsUrl: string;
-    AccessToken: string;
-    UserId: string;
-    HubName: string;
-    ErrorMessage: string;
-}
-interface AttachmentSession {
-    uuid: string;
-    description: string;
-    socket: WebSocket | null;
-    finalResult: unknown;
-}
 interface DiagnosisItem {
     diagnosis?: string;
     description?: string;
@@ -136,11 +134,10 @@ function getDisplayResponse(raw: string) {
 // Keep the toolbar component stable while the chat input value changes.
 const SpeechToolbarContext = createContext<{
     onAddFile?: () => void;
-    onTranscription: (text: string) => void;
     disabled: boolean;
     active: boolean;
     scope: string;
-}>({ onTranscription: () => {}, disabled: true, active: false, scope: "" });
+}>({ disabled: true, active: false, scope: "" });
 
 function SpeechToolbar() {
     const { onAddFile } = useContext(SpeechToolbarContext);
@@ -170,15 +167,13 @@ function SpeechToolbar() {
 function SpeechSendToolbar(
     props: ComponentProps<typeof CopilotChatInput.SendButton>
 ) {
-    const { onTranscription, disabled, active, scope } =
-        useContext(SpeechToolbarContext);
+    const { disabled, active, scope } = useContext(SpeechToolbarContext);
 
     return (
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
             {active && (
                 <SpeechToTextButton
                     key={scope}
-                    onTranscription={onTranscription}
                     disabled={disabled}
                 />
             )}
@@ -194,14 +189,14 @@ const AttachmentProgressContext = createContext({
     progressLabel: "",
 });
 
-function AttachmentProgress({ normalRunning = false, attachmentSubmitted = false }: { normalRunning?: boolean; attachmentSubmitted?: boolean }) {
+function AttachmentProgress({ normalRunning = false }: { normalRunning?: boolean }) {
     const { isProcessing, progressLabel } = useContext(AttachmentProgressContext);
-    if (isProcessing ? !attachmentSubmitted : !normalRunning) return null;
+    if (!isProcessing && !normalRunning) return null;
 
     return (
         <div className="luvelo-attachment-progress" role="status" aria-live="polite">
             <span className="luvelo-attachment-progress-dot" aria-hidden="true" />
-            {isProcessing && <span>{progressLabel || "Analysing attachment..."}</span>}
+            {isProcessing && <span>{progressLabel || "Sending attachment to CopilotKit Cloud..."}</span>}
         </div>
     );
 }
@@ -246,12 +241,10 @@ function FollowUpAnswersBubble({ content }: { content: string }) {
     );
 }
 
-function ChatTranscript({ messages, isRunning, attachmentTurns, localReplies, attachmentDescriptions, submitClinical, requestHypothesis, hiddenRequests }: {
+function ChatTranscript({ messages, isRunning, localReplies, submitClinical, requestHypothesis, hiddenRequests }: {
     messages: ChatMessage[];
     isRunning: boolean;
-    attachmentTurns: ReadonlySet<string>;
     localReplies: ReadonlySet<string>;
-    attachmentDescriptions: ReadonlyMap<string, string>;
     submitClinical: (content: string) => Promise<void>;
     requestHypothesis: (content: string) => Promise<string>;
     hiddenRequests: ReadonlySet<string>;
@@ -305,6 +298,7 @@ function ChatTranscript({ messages, isRunning, attachmentTurns, localReplies, at
         | { kind: "followup"; key: string; content: string; originalDescription: string }
         | { kind: "answers"; key: string; content: string }
         | { kind: "medical"; key: string; content: string }
+        | { kind: "openui"; key: string; content: string; streaming: boolean }
         | { kind: "a2ui"; key: string; content: string }
     > = [];
     let pending: ChatMessage[] = [];
@@ -342,21 +336,23 @@ function ChatTranscript({ messages, isRunning, attachmentTurns, localReplies, at
         }
         const isLocalReply = localReplies.has(message.id);
         if (hiddenRequests.has(currentUserId) && !isLocalReply) return;
-        // The WebSocket supplies the authoritative attachment result. Hide the
-        // agent's acknowledgement (and any associated tool transcript) only
-        // for attachment turns, even after the WebSocket closes.
-        if (attachmentTurns.has(currentUserId) && !isLocalReply &&
-            message.role !== "user") {
-            return;
-        }
         if (message.role !== "assistant" || typeof message.content !== "string") {
             pending.push(message);
             return;
         }
 
-        // Buffer the current reply until the run completes. This prevents even
-        // a partially streamed API Name marker from becoming visible.
+        // Buffer the current reply until the run completes unless it is streaming
+        // OpenUI Lang, so API Name markers do not flash during DxGPT runs.
         if (isRunning && index > lastUserIndex && !isLocalReply) {
+            if (looksLikeOpenUIStreaming(message.content)) {
+                flush();
+                rows.push({
+                    kind: "openui",
+                    key: message.id,
+                    content: message.content,
+                    streaming: true,
+                });
+            }
             return;
         }
 
@@ -366,7 +362,6 @@ function ChatTranscript({ messages, isRunning, attachmentTurns, localReplies, at
         contentType: typeof message.content,
         detected: Boolean(readA2UI(message.content)),
         isLocalReply,
-        isAttachment: attachmentTurns.has(currentUserId),
         apiName: parsed.apiName,
         isDiagnosis: parsed.isDiagnosis
 });
@@ -387,11 +382,13 @@ function ChatTranscript({ messages, isRunning, attachmentTurns, localReplies, at
             const content = typeof json === "string"
                 ? parsed.cleanContent
                 : formatFinalResult(json);
-            const description = parsed.apiName === "attachment"
-                ? attachmentDescriptions.get(message.id) || ""
-                : originalDescription;
-            rows.push({ kind: "diagnosis", key: message.id, content, originalDescription: description });
-        } else if (!isLocalReply && !attachmentTurns.has(currentUserId) &&
+            rows.push({ kind: "diagnosis", key: message.id, content, originalDescription });
+        } else if (!isLocalReply &&
+            !/(?:Improve Result|Refine Diagnosis|Hypothesis):\s*true\b/i.test(originalDescription) &&
+            readOpenUI(message.content)) {
+            flush();
+            rows.push({ kind: "openui", key: message.id, content: message.content, streaming: false });
+        } else if (!isLocalReply &&
             !/(?:Improve Result|Refine Diagnosis|Hypothesis):\s*true\b/i.test(originalDescription) &&
             readA2UI(message.content)) {
             flush();
@@ -406,7 +403,7 @@ function ChatTranscript({ messages, isRunning, attachmentTurns, localReplies, at
     // Hidden hypothesis requests and tool acknowledgements do not trigger this.
     let latestResponseId: string | undefined;
     for (const row of rows) {
-        if (row.kind === "diagnosis" || row.kind === "medical" || row.kind === "followup" || row.kind === "a2ui") {
+        if (row.kind === "diagnosis" || row.kind === "medical" || row.kind === "followup" || row.kind === "openui" || row.kind === "a2ui") {
             latestResponseId = row.key;
         } else if (row.kind === "messages") {
             for (const message of row.messages) {
@@ -445,6 +442,12 @@ function ChatTranscript({ messages, isRunning, attachmentTurns, localReplies, at
                     <div key={row.key} style={{ display: "flow-root", flex: "0 0 auto", width: "100%", minWidth: 0, position: "relative" }}>
                         {row.kind === "diagnosis" ? (
                             <DiagnosisResults content={row.content} originalDescription={row.originalDescription} onSubmitClinical={submitClinical} onHypothesisRequest={requestHypothesis} />
+                        ) : row.kind === "openui" ? (
+                            <OpenUIResponse
+                                content={row.content}
+                                isStreaming={row.streaming}
+                                onActionPrompt={submitClinical}
+                            />
                         ) : row.kind === "a2ui" ? (
                             <A2UIResponse content={row.content} />
                         ) : row.kind === "medical" ? (
@@ -481,11 +484,31 @@ function ChatTranscript({ messages, isRunning, attachmentTurns, localReplies, at
     );
 }
 
-function LuveloChat({ session }: {
-    session: MutableRefObject<AttachmentSession>;
+function OpenUIContext() {
+    const prompt = useMemo(() => getOpenUISystemPrompt(), []);
+    useAgentContext({
+        description: "OpenUI Lang response format and component catalog",
+        value: prompt,
+    });
+    return null;
+}
+
+function LuveloChat({
+    mode = "embedded",
+    agentId = AGENT_ID,
+    cloudError,
+    clearCloudError,
+    hideHeader = false,
+}: {
+    mode?: "embedded" | "floating";
+    agentId?: string;
+    cloudError: string;
+    clearCloudError: () => void;
+    hideHeader?: boolean;
 }) {
+    const isEmbedded = mode === "embedded";
     const { patient, hasPatientContext } = useClinicalContext();
-    const [isOpen, setIsOpen] = useState(false);
+    const [isOpen, setIsOpen] = useState(() => isEmbedded);
     const [isPatientDrawerOpen, setIsPatientDrawerOpen] = useState(false);
     const patientDrawerVisible = hasPatientContext && isPatientDrawerOpen;
     useEffect(() => {
@@ -493,20 +516,16 @@ function LuveloChat({ session }: {
     }, [patient?.patientId, patient?.visitId]);
     const [isProcessing, setIsProcessing] = useState(false);
     const [progressLabel, setProgressLabel] = useState("");
+    const [attachmentError, setAttachmentError] = useState("");
     const welcomeInputRef = useRef<{
         prepareDraft: (text: string) => void;
         openAttachment: () => void;
     } | null>(null);
     const attachmentCountRef = useRef(0);
-    const attachmentTurns = useRef(new Set<string>());
     const localReplies = useRef(new Set<string>());
-    const attachmentDescriptions = useRef(new Map<string, string>());
-    const latestUserId = useRef("");
-    const awaitingAttachmentUser = useRef<{ previousId: string } | null>(null);
     const processingRef = useRef(false);
     const submittingRef = useRef(false);
-    const timeoutRef = useRef<number | null>(null);
-    const { agent } = useAgent({ agentId: AGENT_ID });
+    const { agent } = useAgent({ agentId });
     const { copilotkit } = useCopilotKit();
     const submitClinical = useCallback(async (content: string) => {
         if (processingRef.current || submittingRef.current || agent.isRunning) {
@@ -514,13 +533,12 @@ function LuveloChat({ session }: {
         }
         submittingRef.current = true;
         try {
-            session.current.uuid = crypto.randomUUID();
             agent.addMessage({ id: crypto.randomUUID(), role: "user", content });
             await copilotkit.runAgent({ agent });
         } finally {
             submittingRef.current = false;
         }
-    }, [agent, copilotkit, session]);
+    }, [agent, copilotkit]);
     const [quickActionRunning, setQuickActionRunning] = useState(false);
     const handleQuickAction = useCallback(async (prompt: string) => {
         if (!hasPatientContext || processingRef.current || submittingRef.current || agent.isRunning) return;
@@ -541,7 +559,6 @@ function LuveloChat({ session }: {
         }
         submittingRef.current = true;
         try {
-            session.current.uuid = crypto.randomUUID();
             const requestId = crypto.randomUUID();
             const existingIds = new Set(agent.messages.map(message => message.id));
             hiddenRequests.current.add(requestId);
@@ -559,191 +576,15 @@ function LuveloChat({ session }: {
         } finally {
             submittingRef.current = false;
         }
-    }, [agent, copilotkit, session]);
+    }, [agent, copilotkit]);
     const addAssistantMessage = useCallback((content: string) => {
         const id = crypto.randomUUID();
         localReplies.current.add(id);
-        if (/^API Name : Attachment/i.test(content)) {
-            attachmentDescriptions.current.set(id, session.current.description);
-        }
         agent.addMessage({ id, role: "assistant", content });
-    }, [agent, session]);
-    const clearAnalysisTimeout = useCallback(() => {
-        if (timeoutRef.current !== null) {
-            window.clearTimeout(timeoutRef.current);
-            timeoutRef.current = null;
-        }
-    }, []);
-    const resetProcessing = useCallback(() => {
-        clearAnalysisTimeout();
-        processingRef.current = false;
-        setIsProcessing(false);
-        setProgressLabel("");
-    }, [clearAnalysisTimeout]);
-    const closeConnection = useCallback(() => {
-        const socket = session.current.socket;
-        session.current.socket = null;
-        if (socket) {
-            socket.onmessage = null;
-            socket.onerror = null;
-            socket.onclose = null;
-            if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)
-                socket.close();
-        }
-        resetProcessing();
-    }, [session, resetProcessing]);
-    const displayFinalResult = useCallback(() => {
-        const result = session.current.finalResult;
-        if (result == null)
-            return;
-        session.current.finalResult = null;
-        const formatted = formatFinalResult(result);
-        // Label the locally generated assistant message for the same renderer.
-        addAssistantMessage("API Name : Attachment\n\n" + formatted);
-        console.info("[DxGPT] Final response displayed in chat");
-        resetProcessing();
-    }, [session, addAssistantMessage, resetProcessing]);
-    useEffect(() => () => {
-        if (timeoutRef.current !== null)
-            window.clearTimeout(timeoutRef.current);
-        const socket = session.current.socket;
-        if (socket) {
-            socket.onclose = null;
-            socket.onerror = null;
-            socket.onmessage = null;
-            socket.close();
-            session.current.socket = null;
-        }
-    }, [session]);
-    const handleSocketMessage = useCallback(async (event: MessageEvent) => {
-        try {
-            if (event.currentTarget !== session.current.socket)
-                return;
-            let rawData = event.data;
-            if (rawData instanceof Blob)
-                rawData = await rawData.text();
-            let message = asObject(parseJSON(rawData));
-            if (message.type === "message" && message.data !== undefined)
-                message = asObject(parseJSON(message.data));
-            const eventType = String(message.type || "").toLowerCase();
-            const status = String(message.status || "").toLowerCase();
-            const data = asObject(parseJSON(message.data));
-            console.info("[DxGPT] Event type:", eventType, "| Status:", status);
-            if (eventType === "progress") {
-                const step = String(message.step || "Processing");
-                const percentage = message.percentage;
-                setProgressLabel(typeof percentage === "number" ? `Processing... ${percentage}%` : "Processing medical information...");
-                console.info("[DxGPT] Progress:", step, percentage);
-                const description = data.description || message.description;
-                if (typeof description === "string" && description.trim()) {
-                    session.current.description = description.trim();
-                    console.info("[DxGPT] Description stored");
-                }
-                return;
-            }
-            if ((eventType === "preprocessing" && status === "ready") || eventType === "ready" || status === "ready") {
-                const description = data.description || message.description;
-                if (typeof description === "string" && description.trim()) {
-                    session.current.description = description.trim();
-                    console.info("[DxGPT] Preprocessing description stored");
-                }
-                setProgressLabel("Analysing medical information...");
-                return;
-            }
-            if (eventType === "error" || status === "error" || status === "failed") {
-                addAssistantMessage("Attachment analysis failed. Please try again.");
-                closeConnection();
-                return;
-            }
-            if (eventType === "result" || eventType === "success" || status === "success") {
-                if (eventType === "result" && status && status !== "success") {
-                    addAssistantMessage("Attachment analysis could not be completed.");
-                    closeConnection();
-                    return;
-                }
-                const finalResult = message.data ?? message.result ?? message.response ?? message.answer;
-                if (finalResult == null || finalResult === "") {
-                    addAssistantMessage("The analysis completed, but no result was returned.");
-                    closeConnection();
-                    return;
-                }
-                session.current.finalResult = parseJSON(finalResult);
-                console.info("[DxGPT] Final WebSocket result received");
-                clearAnalysisTimeout();
-                setProgressLabel("Preparing analysis result...");
-                const socket = session.current.socket;
-                if (socket && socket.readyState === WebSocket.OPEN)
-                    socket.close(1000, "Analysis completed");
-                else if (!socket || socket.readyState === WebSocket.CLOSED)
-                    displayFinalResult();
-                return;
-            }
-            console.info("[DxGPT] Other WebSocket event:", eventType);
-        }
-        catch {
-            console.error("[DxGPT] Failed to process WebSocket event");
-        }
-    }, [session, addAssistantMessage, closeConnection, clearAnalysisTimeout, displayFinalResult]);
-    const openWebSocket = useCallback(async () => {
-        const providerUUID = session.current.uuid;
-        if (!providerUUID)
-            throw new Error("ProviderUUID is missing");
-        session.current.description = "";
-        session.current.finalResult = null;
-        setProgressLabel("Connecting...");
-        console.info("[DxGPT] Starting negotiation");
-        const response = await fetch(NEGOTIATE_URL, { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ProviderUUID: providerUUID }), signal: AbortSignal.timeout(30000) });
-        if (!response.ok)
-            throw new Error("Negotiate API failed: " + response.status);
-        const result = await response.json() as NegotiateResponse;
-        if (!result.IsSuccess || !result.WsUrl)
-            throw new Error("WebSocket negotiation failed");
-        console.info("[DxGPT] Negotiation successful");
-        const wsUrl = new URL(result.WsUrl);
-        if (wsUrl.protocol !== "wss:")
-            throw new Error("Insecure WebSocket URL");
-        if (result.AccessToken && !wsUrl.searchParams.has("access_token"))
-            wsUrl.searchParams.set("access_token", result.AccessToken);
-        const socket = new WebSocket(wsUrl.toString());
-        session.current.socket = socket;
-        socket.onmessage = handleSocketMessage;
-        await new Promise<void>((resolve, reject) => {
-            const connectionTimeout = window.setTimeout(() => { socket.close(); reject(new Error("WebSocket connection timed out")); }, 20000);
-            socket.onopen = () => { window.clearTimeout(connectionTimeout); console.info("[DxGPT] WebSocket connected"); resolve(); };
-            socket.onerror = () => { window.clearTimeout(connectionTimeout); reject(new Error("WebSocket connection failed")); };
-            socket.onclose = () => { window.clearTimeout(connectionTimeout); reject(new Error("WebSocket closed before connecting")); };
-        });
-        socket.onerror = () => {
-            if (session.current.finalResult != null)
-                return;
-            addAssistantMessage("The attachment analysis connection encountered an error.");
-            closeConnection();
-        };
-        socket.onclose = event => {
-            console.info("[DxGPT] WebSocket closed:", event.code);
-            session.current.socket = null;
-            if (session.current.finalResult != null) {
-                displayFinalResult();
-                return;
-            }
-            if (processingRef.current)
-                addAssistantMessage("The connection closed before the final result was received.");
-            resetProcessing();
-        };
-        timeoutRef.current = window.setTimeout(() => { addAssistantMessage("Attachment analysis timed out. Please try again."); closeConnection(); }, 300000);
-    }, [session, handleSocketMessage, addAssistantMessage, closeConnection, displayFinalResult, resetProcessing]);
+    }, [agent]);
     const CustomChatView = useCallback((props: ChatViewProps) => {
         attachmentCountRef.current = props.attachments?.length ?? 0;
         const messages = props.messages ?? [];
-        const lastUser = [...messages].reverse().find(message => message.role === "user");
-        if (lastUser) {
-            latestUserId.current = lastUser.id;
-            const awaiting = awaitingAttachmentUser.current;
-            if (awaiting && lastUser.id !== awaiting.previousId) {
-                attachmentTurns.current.add(lastUser.id);
-                awaitingAttachmentUser.current = null;
-            }
-        }
         if (messages.length === 0) {
             return <CopilotChatView {...props} />;
         }
@@ -759,18 +600,23 @@ function LuveloChat({ session }: {
                         <ChatTranscript
                             messages={messages}
                             isRunning={Boolean(props.isRunning)}
-                            attachmentTurns={attachmentTurns.current}
                             localReplies={localReplies.current}
-                            attachmentDescriptions={attachmentDescriptions.current}
                             submitClinical={submitClinical}
                             requestHypothesis={requestHypothesis}
                             hiddenRequests={hiddenRequests.current}
                         />
                         <div style={{ flexShrink: 0 }}>
                             {suggestionView}
+                            {(cloudError || attachmentError) && (
+                                <div
+                                    role="alert"
+                                    style={{ margin: "8px 12px", padding: "8px 10px", color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, fontSize: 12 }}
+                                >
+                                    {attachmentError || cloudError}
+                                </div>
+                            )}
                             <AttachmentProgress
-                                attachmentSubmitted={Boolean(lastUser && attachmentTurns.current.has(lastUser.id)) && !props.attachments?.length}
-                                normalRunning={Boolean(props.isRunning) && !(lastUser && (attachmentTurns.current.has(lastUser.id) || hiddenRequests.current.has(lastUser.id)))}
+                                normalRunning={Boolean(props.isRunning)}
                             />
                             {props.attachments && props.attachments.length > 0 && (
                                 <CopilotChatAttachmentQueue
@@ -822,42 +668,31 @@ function LuveloChat({ session }: {
                 }
             };
         }, []);
-        const handleTranscription = useCallback((text: string) => {
-            const value = text.trim();
-            if (!value) return;
-            const previous = draftRef.current;
-            changeRef.current(previous.trim() ? previous.trimEnd() + " " + value : value);
-        }, []);
         const handleSubmit: NonNullable<ChatInputProps["onSubmitMessage"]> = async (...args) => {
             if (processingRef.current || submittingRef.current)
                 return;
             submittingRef.current = true;
-            session.current.uuid = crypto.randomUUID();
+            clearCloudError();
             const hasAttachment = attachmentCountRef.current > 0;
-            awaitingAttachmentUser.current = null;
-            console.info("[DxGPT] ProviderUUID:", session.current.uuid);
-            console.info("[DxGPT] Attachment count:", attachmentCountRef.current);
-            console.info("[DxGPT] Attachment present:", hasAttachment);
             try {
-                if (!hasAttachment) {
-                    await props.onSubmitMessage?.(...args);
-                    return;
+                if (hasAttachment) {
+                    processingRef.current = true;
+                    setIsProcessing(true);
+                    setProgressLabel("Sending attachment to CopilotKit Cloud...");
                 }
-                processingRef.current = true;
-                setIsProcessing(true);
-                setProgressLabel("Connecting...");
-                await openWebSocket();
-                setProgressLabel("Analysing attachment...");
-                console.info("[DxGPT] Sending attachment to AgentFlow");
-                awaitingAttachmentUser.current = { previousId: latestUserId.current };
                 await props.onSubmitMessage?.(...args);
             }
             catch (error) {
-                console.error("[DxGPT] Request failed:", error instanceof Error ? error.name : "Unknown error");
-                closeConnection();
-                addAssistantMessage(hasAttachment ? "Unable to establish the attachment analysis connection." : "Unable to send your message.");
+                const classified = classifyTransportError(error);
+                console.error("[CopilotKit] Request failed:", classified.code);
+                if (!classified.isAbort) {
+                    addAssistantMessage(classified.userMessage);
+                }
             }
             finally {
+                processingRef.current = false;
+                setIsProcessing(false);
+                setProgressLabel("");
                 submittingRef.current = false;
             }
         };
@@ -866,7 +701,6 @@ function LuveloChat({ session }: {
                 onAddFile: props.onAddFile ? () => {
                     if (!processingRef.current) props.onAddFile?.();
                 } : undefined,
-                onTranscription: handleTranscription,
                 disabled: Boolean(props.isRunning) || processingRef.current || submittingRef.current,
                 active,
                 scope
@@ -885,16 +719,25 @@ function LuveloChat({ session }: {
                 />
             </SpeechToolbarContext.Provider>
         );
-    }, [session, openWebSocket, closeConnection, addAssistantMessage]);
+    }, [addAssistantMessage, clearCloudError]);
+
+    const widgetClassName = [
+        "luvelo-widget",
+        isEmbedded ? "luvelo-embedded" : "",
+        hideHeader ? "luvelo-no-header" : "",
+    ]
+        .filter(Boolean)
+        .join(" ");
 
     return (
-        <div className="luvelo-widget">
-            {!isOpen && (
+        <div className={widgetClassName}>
+            {!isEmbedded && !isOpen && (
                 <button type="button" className="luvelo-launcher" onClick={() => setIsOpen(true)} aria-label="Open Luvelo AI">
                     L
                 </button>
             )}
-            <div className={`luvelo-panel ${isOpen ? "luvelo-open" : "luvelo-closed"}`} aria-hidden={!isOpen}>
+            <div className={`luvelo-panel ${isEmbedded || isOpen ? "luvelo-open" : "luvelo-closed"}`} aria-hidden={!isEmbedded && !isOpen}>
+                {!hideHeader && (
                 <header className="luvelo-header">
                     <div className="luvelo-avatar">
                         <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -927,23 +770,26 @@ function LuveloChat({ session }: {
                             </span>
                         </button>
                     )}
-                    <button type="button" className="luvelo-collapse" onClick={() => setIsOpen(false)} aria-label="Minimize chatbot">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="m6 9 6 6 6-6" />
-                        </svg>
-                    </button>
+                    {!isEmbedded && (
+                        <button type="button" className="luvelo-collapse" onClick={() => setIsOpen(false)} aria-label="Minimize chatbot">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="m6 9 6 6 6-6" />
+                            </svg>
+                        </button>
+                    )}
                 </header>
+                )}
                 {patientDrawerVisible && patient && (
                     <PatientContextCard patient={patient} onClose={() => setIsPatientDrawerOpen(false)} />
                 )}
                 <main className="luvelo-chat-body" style={patientDrawerVisible ? { display: "none" } : undefined}>
                     <AttachmentProgressContext.Provider value={{ isProcessing, progressLabel }}>
                     <SpeechVisibilityContext.Provider value={{
-                        active: isOpen && !patientDrawerVisible,
+                        active: (isEmbedded || isOpen) && !patientDrawerVisible,
                         scope: `${patient?.patientId || ""}:${patient?.visitId || ""}`
                     }}>
                     <CopilotChat
-                        agentId={AGENT_ID}
+                        agentId={agentId}
                         chatView={CustomChatView}
                         input={CustomChatInput}
                         attachments={{
@@ -952,18 +798,18 @@ function LuveloChat({ session }: {
                             maxSize: 20 * 1024 * 1024,
                             maxConcurrentUploads: 1,
                             onUpload: async (file) => {
-                                console.info("[DxGPT] Attachment detected");
-                                console.info("[DxGPT] MIME type:", file.type);
-                                console.info("[DxGPT] File size:", file.size);
+                                setAttachmentError("");
                                 const base64 = await fileToBase64(file);
                                 return {
                                     type: "data",
                                     value: base64,
                                     mimeType: file.type || "application/octet-stream",
+                                    metadata: { size: file.size },
                                 };
                             },
-                            onUploadFailed: () => {
-                                console.error("[DxGPT] Attachment upload failed");
+                            onUploadFailed: (error) => {
+                                setAttachmentError(error.message);
+                                console.error("[CopilotKit] Attachment upload failed:", error.message);
                             },
                         }}
                         labels={{ chatInputPlaceholder: "Ask Luvelo AI anything..." }}
@@ -1005,14 +851,94 @@ function LuveloChat({ session }: {
     );
 }
 
-interface AppProps {
-    patientHealthId?: string;
+class ChatErrorBoundary extends Component<
+    { mode: "embedded" | "floating"; hideHeader: boolean; children: ReactNode },
+    { hasError: boolean; message: string }
+> {
+    constructor(props: { mode: "embedded" | "floating"; hideHeader: boolean; children: ReactNode }) {
+        super(props);
+        this.state = { hasError: false, message: "" };
+    }
+
+    static getDerivedStateFromError(error: Error) {
+        const raw = error?.message || "";
+        const isAgentMissing = /not found|unknown agent|no agent/i.test(raw);
+        return {
+            hasError: true,
+            message: isAgentMissing
+                ? "The configured agent is not registered or reachable on the active CopilotKit transport."
+                : raw || "Unable to initialize the clinical assistant.",
+        };
+    }
+
+    componentDidCatch(error: Error) {
+        console.error("[Luvelo] Chat initialization error:", error?.name || "Error");
+    }
+
+    render() {
+        if (this.state.hasError) {
+            const widgetClassName = [
+                "luvelo-widget",
+                this.props.mode === "embedded" ? "luvelo-embedded" : "",
+                this.props.hideHeader ? "luvelo-no-header" : "",
+            ]
+                .filter(Boolean)
+                .join(" ");
+            return (
+                <div className={widgetClassName}>
+                    <div className="luvelo-panel luvelo-open" style={{ padding: 16 }}>
+                        <div role="alert" style={{ color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: 12, fontSize: 13 }}>
+                            {this.state.message}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+        return this.props.children;
+    }
 }
 
-export default function App({ patientHealthId = "" }: AppProps) {
+export interface AppProps {
+    patientHealthId?: string;
+    mode?: "embedded" | "floating";
+    transport?: TransportMode;
+    publicApiKey?: string;
+    agentId?: string;
+    cloudUrl?: string;
+    agentHeaders?: Record<string, string>;
+    hideHeader?: boolean;
+}
+
+export default function App({
+    patientHealthId = "",
+    mode = "embedded",
+    transport,
+    publicApiKey,
+    agentId,
+    cloudUrl,
+    agentHeaders,
+    hideHeader = false,
+}: AppProps) {
     const screenPatientHealthId = patientHealthId.trim();
-    const session = useRef<AttachmentSession>({ uuid: "", description: "", socket: null, finalResult: null });
-    const normalizeMessages: MessageFilter = messages => {
+    const screenPatientHealthIdRef = useRef(screenPatientHealthId);
+    screenPatientHealthIdRef.current = screenPatientHealthId;
+    const config = useMemo(
+        () =>
+            resolveTransportConfig({
+                transport,
+                publicApiKey,
+                agentId,
+                cloudUrl,
+            }),
+        [transport, publicApiKey, agentId, cloudUrl]
+    );
+    const buildOutgoingPrefix = useCallback(() => {
+        const currentHealthId = screenPatientHealthIdRef.current;
+        return currentHealthId
+            ? "[SCREEN_PATIENT_CONTEXT]" + JSON.stringify({ PatientHealthId: currentHealthId }) + "[/SCREEN_PATIENT_CONTEXT]\n\n"
+            : "";
+    }, []);
+    const normalizeMessages: MessageFilter = useCallback((messages) => {
         let lastUserIndex = -1;
         for (let i = messages.length - 1; i >= 0; i--) {
             if (messages[i].role === "user") {
@@ -1021,32 +947,86 @@ export default function App({ patientHealthId = "" }: AppProps) {
             }
         }
         return messages.map((message, index) => {
-            if (message.role !== "user")
+            if (message.role !== "user" || index !== lastUserIndex)
                 return message;
-            const content = Array.isArray(message.content) ? "[ATTACHMENT_JSON]" + JSON.stringify(message.content) : message.content ?? "";
-            if (index === lastUserIndex) {
-                // Preserve the existing clinical and attachment request formats.
-                const isClinicalRequest = Array.isArray(message.content)
-                    || content.startsWith("[ATTACHMENT_JSON]")
-                    || /(?:Improve Result|Refine Diagnosis|Hypothesis):\s*true\b/i.test(content);
-                const context = screenPatientHealthId && !isClinicalRequest
-                    ? "[SCREEN_PATIENT_CONTEXT]" + JSON.stringify({ PatientHealthId: screenPatientHealthId }) + "[/SCREEN_PATIENT_CONTEXT]\n\n"
-                    : "";
-                const provider = session.current.uuid
-                    ? "[PROVIDER_UUID]" + session.current.uuid
-                    : "";
-                return { ...message, content: provider + context + content };
+            const prefix = buildOutgoingPrefix();
+            if (!prefix) return message;
+            if (!Array.isArray(message.content)) {
+                return { ...message, content: prefix + (message.content ?? "") };
             }
-            return { ...message, content };
+            const textIndex = message.content.findIndex((part) => part.type === "text");
+            if (textIndex < 0) {
+                return {
+                    ...message,
+                    content: [{ type: "text", text: prefix }, ...message.content],
+                };
+            }
+            return {
+                ...message,
+                content: message.content.map((part, partIndex) =>
+                    partIndex === textIndex && part.type === "text"
+                        ? { ...part, text: prefix + part.text }
+                        : part
+                ),
+            };
         });
-    };
+    }, [buildOutgoingPrefix]);
+    const [cloudError, setCloudError] = useState("");
+    const clearCloudError = useCallback(() => setCloudError(""), []);
+    const handleProviderError = useCallback((event: {
+        error: Error;
+        code: CopilotKitCoreErrorCode;
+        context: Record<string, unknown>;
+    }) => {
+        const statusCandidate = event.context?.runtimeStatus ?? event.context?.status;
+        const errorInput = typeof statusCandidate === "number"
+            ? { message: event.error?.message ?? "", status: statusCandidate }
+            : event.error;
+        const classified = classifyTransportError(errorInput);
+        if (classified.isAbort) {
+            console.info("[Luvelo] Request cancelled");
+            return;
+        }
+        setCloudError(classified.userMessage);
+        console.error("[Luvelo] CopilotKit transport error:", event.code, classified.code);
+    }, []);
+
+    useEffect(() => {
+        console.log("[CopilotKit] Transport:", config.transport);
+        console.log("[CopilotKit] Cloud URL:", config.cloudUrl);
+        console.log("[CopilotKit] Agent ID:", config.agentId);
+    }, [config.transport, config.cloudUrl, config.agentId]);
+
+    if (config.error) {
+        console.error("[Luvelo] Transport configuration error:", config.error);
+        const widgetClassName = [
+            "luvelo-widget",
+            mode === "embedded" ? "luvelo-embedded" : "",
+            hideHeader ? "luvelo-no-header" : "",
+        ]
+            .filter(Boolean)
+            .join(" ");
+        return (
+            <div className={widgetClassName}>
+                <div className="luvelo-panel luvelo-open" style={{ padding: 16 }}>
+                    <div role="alert" style={{ color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, padding: 12, fontSize: 13 }}>
+                        {config.error}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <CopilotKitProvider
-            publicApiKey={
-                import.meta.env.VITE_COPILOTKIT_PUBLIC_API_KEY
-            }
-            agentId={AGENT_ID}
+            publicApiKey={config.publicApiKey}
+            runtimeUrl={config.cloudUrl}
+            useSingleEndpoint={true}
+            credentials="omit"
+            headers={agentHeaders}
+            agentId={config.agentId}
             messageFilter={normalizeMessages}
+            onError={handleProviderError}
 
             a2ui={{
                 catalog: luveloCatalog,
@@ -1054,8 +1034,17 @@ export default function App({ patientHealthId = "" }: AppProps) {
             }}
         >
             <ClinicalContext />
+            <OpenUIContext />
 
-            <LuveloChat session={session} />
+            <ChatErrorBoundary mode={mode} hideHeader={hideHeader}>
+                <LuveloChat
+                    mode={mode}
+                    agentId={config.agentId}
+                    cloudError={cloudError}
+                    clearCloudError={clearCloudError}
+                    hideHeader={hideHeader}
+                />
+            </ChatErrorBoundary>
 
         </CopilotKitProvider>
     );
