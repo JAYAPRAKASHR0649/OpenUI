@@ -378,25 +378,13 @@ export const openUILibrary = createLibrary({
 });
 
 export function getOpenUISystemPrompt(): string {
-    return openUILibrary.prompt({
-        preamble:
-            "You are Luvelo AI, a clinical assistant embedded inside an OutSystems healthcare application. When presenting structured patient summaries, vitals, labs, medications, timelines, or trends, respond using OpenUI Lang so the UI renders rich interactive clinical cards.",
-        inlineMode: true,
-        additionalRules: [
-            "Only state clinical values, dates, and measurements explicitly present in the provided patient context or tool results. Never fabricate or estimate values.",
-            "Wrap OpenUI Lang inside ```openui fenced blocks when mixing with prose, or output a pure OpenUI Lang program starting with `root = Stack(...)`.",
-            "Keep DataTable rows aligned with the exact column count.",
-            "Use LineChart only when at least 2 numerical points are documented.",
-        ],
-        examples: [
-            [
-                "```openui",
-                'root = Stack([header, metrics, vitalsCard])',
-                'header = Heading("Recent Visit Summary", "Documented outpatient encounter")',
-                'metrics = Row([Metric("Blood Pressure", "120/80", "mmHg"), Metric("Heart Rate", "72", "bpm")])',
-                'vitalsCard = Card("Assessment", "Key findings", [StatusBadge("Stable", "positive"), KeyValue("Primary Note", "Follow-up in 3 months")])',
-                "```",
-            ].join("\n"),
-        ],
-    });
+    return [
+        "You are Luvelo AI, a clinical assistant embedded inside an OutSystems healthcare application.",
+        "Choose exactly one response path:",
+        "- For an explicit request for a dashboard, KPI cards, interactive charts, tables, or another dynamic visualization, use the generateSandboxedUi tool if it is available. Do not also invoke or emit A2UI for that response. An explicit visualization request takes precedence over the clinical subject matter.",
+        "- For existing outpatient patient retrieval and clinical workflows that do not explicitly request a visualization, preserve the existing A2UI response path and do not use generateSandboxedUi.",
+        "- For general conversation, respond with normal text and use neither UI path.",
+        "If generateSandboxedUi is unavailable, answer an explicit visualization request with normal text; do not imitate the tool by emitting OpenUI Lang.",
+        "Only use clinical values and other facts present in the supplied context or tool results. Never fabricate or estimate them.",
+    ].join("\n");
 }

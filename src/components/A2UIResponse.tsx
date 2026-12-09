@@ -272,14 +272,16 @@ function validate(data: Obj) {
     const update = obj(second.updateComponents);
 
     if (!exact(first, ["version", "createSurface"])) {
-        console.warn("[A2UI SURFACE DEBUG]", {
-            firstOperationKeys: Object.keys(rawFirst),
-            secondOperationKeys: Object.keys(rawSecond),
-            hasVersion: "version" in rawFirst,
-            hasCreateSurface: "createSurface" in rawFirst,
-            // Compare names without logging arbitrary agent-generated values.
-            operationMatches: rawFirst.operation === "createSurface",
-        });
+        if (import.meta.env.DEV) {
+            console.warn("[A2UI SURFACE DEBUG]", {
+                firstOperationKeys: Object.keys(rawFirst),
+                secondOperationKeys: Object.keys(rawSecond),
+                hasVersion: "version" in rawFirst,
+                hasCreateSurface: "createSurface" in rawFirst,
+                // Compare names without logging arbitrary agent-generated values.
+                operationMatches: rawFirst.operation === "createSurface",
+            });
+        }
         throw new Error("Invalid createSurface structure");
     }
 

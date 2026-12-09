@@ -14,6 +14,26 @@ Voice transcription is unavailable in this Cloud-only build. The microphone
 control reports that limitation; it does not send audio to an external
 transcription endpoint.
 
+## Open Generative UI
+
+The installed CopilotKit SDK discovers Open Generative UI from its authenticated
+runtime `/info` response. When that response advertises
+`openGenerativeUIEnabled: true`, the SDK registers `generateSandboxedUi` and its
+built-in sandboxed-iframe renderers. This app does not force-enable the
+capability. Whether CopilotKit Cloud enables it for this runtime/account must be
+confirmed with the authenticated runtime response or CopilotKit support.
+
+If the tool is missing, inspect the `/info` request made by the SDK using the
+same provider authentication as chat. A failed `/info` request (including an
+HTTP 500) means capability discovery failed; it does not establish that the
+feature is disabled. Do not use an unauthenticated probe or hardcode the
+frontend capability flag.
+
+The app routing context keeps existing outpatient and clinical workflows on
+A2UI, reserves Open Generative UI for explicit visualization requests, and
+leaves general conversation as text. The legacy inline OpenUI renderer remains
+available for previously generated content.
+
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
 ## OutSystems embed

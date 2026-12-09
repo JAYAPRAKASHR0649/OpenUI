@@ -189,6 +189,117 @@ const AttachmentProgressContext = createContext({
     progressLabel: "",
 });
 
+const ChatErrorContext = createContext("");
+
+interface WelcomeInputControls {
+    prepareDraft: (text: string) => void;
+    openAttachment: () => void;
+}
+
+interface ChatInputBridge {
+    isBusy: boolean;
+    canEdit: () => boolean;
+    registerWelcomeControls: (controls: WelcomeInputControls) => () => void;
+    submitUserMessage: (runSubmit: () => Promise<void>) => Promise<boolean>;
+}
+
+const ChatInputBridgeContext = createContext<ChatInputBridge | null>(null);
+
+function LuveloChatInput(props: ChatInputProps) {
+    const bridge = useContext(ChatInputBridgeContext);
+    const { active, scope } = useContext(SpeechVisibilityContext);
+    const [localDraft, setLocalDraft] = useState("");
+    const { value: propsValue, onChange: onChangeProp, onAddFile: onAddFileProp, onSubmitMessage: onSubmitProp, isRunning } = props;
+    const controlled = typeof propsValue === "string" && typeof onChangeProp === "function";
+    const draft = controlled ? propsValue : localDraft;
+    const draftRef = useRef(draft);
+    const changeRef = useRef<(value: string) => void>(() => {});
+    const addFileRef = useRef(onAddFileProp);
+
+    useEffect(() => {
+        draftRef.current = draft;
+    }, [draft]);
+
+    useEffect(() => {
+        addFileRef.current = onAddFileProp;
+    }, [onAddFileProp]);
+
+    useEffect(() => {
+        changeRef.current = (value) => {
+            draftRef.current = value;
+            if (!controlled) setLocalDraft(value);
+            onChangeProp?.(value);
+        };
+    }, [controlled, onChangeProp]);
+
+    useEffect(() => {
+        if (!bridge) return;
+        return bridge.registerWelcomeControls({
+            prepareDraft: (text: string) => {
+                if (bridge.canEdit()) {
+                    const previous = draftRef.current.trim();
+                    changeRef.current(previous ? previous + "\n" + text : text);
+                }
+            },
+            openAttachment: () => {
+                if (bridge.canEdit()) {
+                    addFileRef.current?.();
+                }
+            },
+        });
+    }, [bridge]);
+
+    const busy = Boolean(bridge?.isBusy);
+
+    return (
+        <SpeechToolbarContext.Provider
+            value={{
+                onAddFile: onAddFileProp
+                    ? () => {
+                          if (!bridge || bridge.canEdit()) onAddFileProp();
+                      }
+                    : undefined,
+                disabled: Boolean(isRunning) || busy,
+                active,
+                scope,
+            }}
+        >
+            <CopilotChatInput
+                {...props}
+                value={draft}
+                onChange={(value) => changeRef.current(value)}
+                onSubmitMessage={async (...args) => {
+                    if (bridge && !bridge.canEdit()) return;
+                    if (!controlled) changeRef.current("");
+                    if (!bridge) {
+                        await onSubmitProp?.(...args);
+                        return;
+                    }
+                    await bridge.submitUserMessage(async () => {
+                        await onSubmitProp?.(...args);
+                    });
+                }}
+                addMenuButton={SpeechToolbar}
+                sendButton={SpeechSendToolbar}
+            />
+        </SpeechToolbarContext.Provider>
+    );
+}
+
+function ChatErrorBanner() {
+    const message = useContext(ChatErrorContext);
+    if (!message) return null;
+
+    return (
+        <div
+            role="alert"
+            style={{ margin: "8px 12px", padding: "8px 10px", color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, fontSize: 12 }}
+        >
+            {message}
+        </div>
+    );
+}
+
 function AttachmentProgress({ normalRunning = false }: { normalRunning?: boolean }) {
     const { isProcessing, progressLabel } = useContext(AttachmentProgressContext);
     if (!isProcessing && !normalRunning) return null;
@@ -336,7 +447,15 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
         }
         const isLocalReply = localReplies.has(message.id);
         if (hiddenRequests.has(currentUserId) && !isLocalReply) return;
-        if (message.role !== "assistant" || typeof message.content !== "string") {
+        const hasToolCalls =
+            message.role === "assistant" &&
+            Array.isArray((message as { toolCalls?: unknown[] }).toolCalls) &&
+            (message as { toolCalls?: unknown[] }).toolCalls!.length > 0;
+        if (
+            message.role !== "assistant" ||
+            typeof message.content !== "string" ||
+            hasToolCalls
+        ) {
             pending.push(message);
             return;
         }
@@ -358,13 +477,15 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
 
         const parsed = getDisplayResponse(message.content);
 
-        console.log("[A2UI DEBUG]", {
-        contentType: typeof message.content,
-        detected: Boolean(readA2UI(message.content)),
-        isLocalReply,
-        apiName: parsed.apiName,
-        isDiagnosis: parsed.isDiagnosis
-});
+        if (import.meta.env.DEV) {
+            console.log("[A2UI DEBUG]", {
+                contentType: typeof message.content,
+                detected: Boolean(readA2UI(message.content)),
+                isLocalReply,
+                apiName: parsed.apiName,
+                isDiagnosis: parsed.isDiagnosis,
+            });
+        }
 
         if (parsed.apiName === "medicalquestion" && parsed.cleanContent) {
             flush();
@@ -539,18 +660,28 @@ function LuveloChat({
             submittingRef.current = false;
         }
     }, [agent, copilotkit]);
+    const addAssistantMessage = useCallback((content: string) => {
+        const id = crypto.randomUUID();
+        localReplies.current.add(id);
+        agent.addMessage({ id, role: "assistant", content });
+    }, [agent]);
     const [quickActionRunning, setQuickActionRunning] = useState(false);
     const handleQuickAction = useCallback(async (prompt: string) => {
         if (!hasPatientContext || processingRef.current || submittingRef.current || agent.isRunning) return;
         setQuickActionRunning(true);
+        clearCloudError();
         try {
             await submitClinical(prompt);
-        } catch {
-            console.error("[Luvelo] Quick action failed");
+        } catch (error) {
+            const classified = classifyTransportError(error);
+            console.error("[Luvelo] Quick action failed:", classified.code);
+            if (!classified.isAbort) {
+                addAssistantMessage(classified.userMessage);
+            }
         } finally {
             setQuickActionRunning(false);
         }
-    }, [hasPatientContext, agent, submitClinical]);
+    }, [hasPatientContext, agent, submitClinical, clearCloudError, addAssistantMessage]);
     const hiddenRequests = useRef(new Set<string>());
     // The hidden request uses the same agent and shared submission lock.
     const requestHypothesis = useCallback(async (content: string): Promise<string> => {
@@ -577,11 +708,6 @@ function LuveloChat({
             submittingRef.current = false;
         }
     }, [agent, copilotkit]);
-    const addAssistantMessage = useCallback((content: string) => {
-        const id = crypto.randomUUID();
-        localReplies.current.add(id);
-        agent.addMessage({ id, role: "assistant", content });
-    }, [agent]);
     const CustomChatView = useCallback((props: ChatViewProps) => {
         attachmentCountRef.current = props.attachments?.length ?? 0;
         const messages = props.messages ?? [];
@@ -607,14 +733,7 @@ function LuveloChat({
                         />
                         <div style={{ flexShrink: 0 }}>
                             {suggestionView}
-                            {(cloudError || attachmentError) && (
-                                <div
-                                    role="alert"
-                                    style={{ margin: "8px 12px", padding: "8px 10px", color: "#991b1b", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 8, fontSize: 12 }}
-                                >
-                                    {attachmentError || cloudError}
-                                </div>
-                            )}
+                            <ChatErrorBanner />
                             <AttachmentProgress
                                 normalRunning={Boolean(props.isRunning)}
                             />
@@ -631,46 +750,21 @@ function LuveloChat({
             </CopilotChatView>
         );
     }, [submitClinical, requestHypothesis]);
-    const CustomChatInput = useCallback((props: ChatInputProps) => {
-        const { active, scope } = useContext(SpeechVisibilityContext);
-        const [localDraft, setLocalDraft] = useState("");
-        const controlled = typeof props.value === "string" && typeof props.onChange === "function";
-        const draft = controlled ? props.value! : localDraft;
-        const draftRef = useRef(draft);
-        draftRef.current = draft;
-        const changeRef = useRef<(value: string) => void>(() => {});
-        changeRef.current = (value) => {
-            draftRef.current = value;
-            if (!controlled) setLocalDraft(value);
-            props.onChange?.(value);
+    const canEdit = useCallback(
+        () => !processingRef.current && !submittingRef.current,
+        []
+    );
+    const registerWelcomeControls = useCallback((controls: WelcomeInputControls) => {
+        welcomeInputRef.current = controls;
+        return () => {
+            if (welcomeInputRef.current === controls) {
+                welcomeInputRef.current = null;
+            }
         };
-        // Expose the existing composer controls to the welcome cards.
-        const addFileRef = useRef(props.onAddFile);
-        addFileRef.current = props.onAddFile;
-        useEffect(() => {
-            const controls = {
-                prepareDraft: (text: string) => {
-                    if (!processingRef.current && !submittingRef.current) {
-                        const previous = draftRef.current.trim();
-                        changeRef.current(previous ? previous + "\n" + text : text);
-                    }
-                },
-                openAttachment: () => {
-                    if (!processingRef.current && !submittingRef.current) {
-                        addFileRef.current?.();
-                    }
-                }
-            };
-            welcomeInputRef.current = controls;
-            return () => {
-                if (welcomeInputRef.current === controls) {
-                    welcomeInputRef.current = null;
-                }
-            };
-        }, []);
-        const handleSubmit: NonNullable<ChatInputProps["onSubmitMessage"]> = async (...args) => {
-            if (processingRef.current || submittingRef.current)
-                return;
+    }, []);
+    const submitUserMessage = useCallback(
+        async (runSubmit: () => Promise<void>): Promise<boolean> => {
+            if (processingRef.current || submittingRef.current) return false;
             submittingRef.current = true;
             clearCloudError();
             const hasAttachment = attachmentCountRef.current > 0;
@@ -680,46 +774,33 @@ function LuveloChat({
                     setIsProcessing(true);
                     setProgressLabel("Sending attachment to CopilotKit Cloud...");
                 }
-                await props.onSubmitMessage?.(...args);
-            }
-            catch (error) {
+                await runSubmit();
+                return true;
+            } catch (error) {
                 const classified = classifyTransportError(error);
                 console.error("[CopilotKit] Request failed:", classified.code);
                 if (!classified.isAbort) {
                     addAssistantMessage(classified.userMessage);
                 }
-            }
-            finally {
+                return false;
+            } finally {
                 processingRef.current = false;
                 setIsProcessing(false);
                 setProgressLabel("");
                 submittingRef.current = false;
             }
-        };
-        return (
-            <SpeechToolbarContext.Provider value={{
-                onAddFile: props.onAddFile ? () => {
-                    if (!processingRef.current) props.onAddFile?.();
-                } : undefined,
-                disabled: Boolean(props.isRunning) || processingRef.current || submittingRef.current,
-                active,
-                scope
-            }}>
-                <CopilotChatInput
-                    {...props}
-                    value={draft}
-                    onChange={(value) => changeRef.current(value)}
-                    onSubmitMessage={async (...args) => {
-                        if (processingRef.current || submittingRef.current) return;
-                        if (!controlled) changeRef.current("");
-                        await handleSubmit(...args);
-                    }}
-                    addMenuButton={SpeechToolbar}
-                    sendButton={SpeechSendToolbar}
-                />
-            </SpeechToolbarContext.Provider>
-        );
-    }, [addAssistantMessage, clearCloudError]);
+        },
+        [clearCloudError, addAssistantMessage]
+    );
+    const chatInputBridge = useMemo<ChatInputBridge>(
+        () => ({
+            isBusy: isProcessing || quickActionRunning,
+            canEdit,
+            registerWelcomeControls,
+            submitUserMessage,
+        }),
+        [isProcessing, quickActionRunning, canEdit, registerWelcomeControls, submitUserMessage]
+    );
 
     const widgetClassName = [
         "luvelo-widget",
@@ -783,6 +864,8 @@ function LuveloChat({
                     <PatientContextCard patient={patient} onClose={() => setIsPatientDrawerOpen(false)} />
                 )}
                 <main className="luvelo-chat-body" style={patientDrawerVisible ? { display: "none" } : undefined}>
+                    <ChatErrorContext.Provider value={attachmentError || cloudError}>
+                    <ChatInputBridgeContext.Provider value={chatInputBridge}>
                     <AttachmentProgressContext.Provider value={{ isProcessing, progressLabel }}>
                     <SpeechVisibilityContext.Provider value={{
                         active: (isEmbedded || isOpen) && !patientDrawerVisible,
@@ -791,7 +874,7 @@ function LuveloChat({
                     <CopilotChat
                         agentId={agentId}
                         chatView={CustomChatView}
-                        input={CustomChatInput}
+                        input={LuveloChatInput}
                         attachments={{
                             enabled: true,
                             accept: ".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt",
@@ -845,6 +928,8 @@ function LuveloChat({
                     />
                     </SpeechVisibilityContext.Provider>
                     </AttachmentProgressContext.Provider>
+                    </ChatInputBridgeContext.Provider>
+                    </ChatErrorContext.Provider>
                 </main>
             </div>
         </div>
@@ -920,8 +1005,6 @@ export default function App({
     hideHeader = false,
 }: AppProps) {
     const screenPatientHealthId = patientHealthId.trim();
-    const screenPatientHealthIdRef = useRef(screenPatientHealthId);
-    screenPatientHealthIdRef.current = screenPatientHealthId;
     const config = useMemo(
         () =>
             resolveTransportConfig({
@@ -933,11 +1016,10 @@ export default function App({
         [transport, publicApiKey, agentId, cloudUrl]
     );
     const buildOutgoingPrefix = useCallback(() => {
-        const currentHealthId = screenPatientHealthIdRef.current;
-        return currentHealthId
-            ? "[SCREEN_PATIENT_CONTEXT]" + JSON.stringify({ PatientHealthId: currentHealthId }) + "[/SCREEN_PATIENT_CONTEXT]\n\n"
+        return screenPatientHealthId
+            ? "[SCREEN_PATIENT_CONTEXT]" + JSON.stringify({ PatientHealthId: screenPatientHealthId }) + "[/SCREEN_PATIENT_CONTEXT]\n\n"
             : "";
-    }, []);
+    }, [screenPatientHealthId]);
     const normalizeMessages: MessageFilter = useCallback((messages) => {
         let lastUserIndex = -1;
         for (let i = messages.length - 1; i >= 0; i--) {
@@ -1027,6 +1109,7 @@ export default function App({
             agentId={config.agentId}
             messageFilter={normalizeMessages}
             onError={handleProviderError}
+            openGenerativeUI={{}}
 
             a2ui={{
                 catalog: luveloCatalog,

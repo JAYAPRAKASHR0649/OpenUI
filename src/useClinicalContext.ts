@@ -4,7 +4,7 @@ import {
     DEFAULT_CLINICAL_CONTEXT,
     type ClinicalApplicationContext,
     type PatientDisplayContext
-} from "./ClinicalContext.types";
+} from "./ClinicalContext.types.ts";
 
 type DataRecord = Record<string, unknown>;
 

@@ -1,11 +1,16 @@
-import { isAbortError } from "@copilotkit/react-core/v2";
-
 export type TransportMode = "cloud";
 
+const env =
+    (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
+
 export const COPILOTKIT_CONFIG = {
-    agentId: "patient-care-agent",
-    publicApiKey: "ck_pub_2627eeaf86179e3badcbd440ae738e31",
-    cloudUrl: "https://api.cloud.copilotkit.ai/copilotkit/v1",
+    agentId: env.VITE_COPILOTKIT_AGENT_ID?.trim() || "patient-care-agent",
+    publicApiKey:
+        env.VITE_COPILOTKIT_PUBLIC_API_KEY?.trim() ||
+        "ck_pub_2627eeaf86179e3badcbd440ae738e31",
+    cloudUrl:
+        env.VITE_COPILOTKIT_CLOUD_URL?.trim() ||
+        "https://api.cloud.copilotkit.ai/copilotkit/v1",
 } as const;
 
 export interface TransportConfigInput {
@@ -30,14 +35,22 @@ export interface ClassifiedTransportError {
 }
 
 function isValidCloudEndpointUrl(value: string): boolean {
-    return value === COPILOTKIT_CONFIG.cloudUrl;
+    try {
+        const parsed = new URL(value);
+        if (parsed.protocol !== "https:") return false;
+        if (parsed.hostname.endsWith(".outsystems.app")) return false;
+        return value === COPILOTKIT_CONFIG.cloudUrl;
+    } catch {
+        return false;
+    }
 }
 
 export function resolveTransportConfig(
     input: TransportConfigInput
 ): ResolvedTransportConfig {
     const publicApiKey = COPILOTKIT_CONFIG.publicApiKey;
-    const requestedAgentId = input.agentId?.trim();
+    const requestedAgentId =
+        input.agentId !== undefined ? input.agentId.trim() : undefined;
     const agentId = COPILOTKIT_CONFIG.agentId;
     const cloudUrl = COPILOTKIT_CONFIG.cloudUrl;
 
@@ -45,14 +58,24 @@ export function resolveTransportConfig(
     if (input.transport && input.transport !== "cloud") {
         error =
             "Direct agent transport is disabled. Only CopilotKit Cloud transport is permitted.";
+    } else if (requestedAgentId !== undefined && requestedAgentId === "") {
+        error = "Agent ID is missing. Provide a valid agentId.";
     } else if (requestedAgentId && requestedAgentId !== agentId) {
         error =
             `Only the configured CopilotKit Cloud agent '${agentId}' is permitted.`;
     } else if (
         input.publicApiKey !== undefined &&
+        !input.publicApiKey.trim()
+    ) {
+        error = "CopilotKit Cloud public API key is missing.";
+    } else if (
+        input.publicApiKey !== undefined &&
         input.publicApiKey.trim() !== publicApiKey
     ) {
         error = "Only the configured CopilotKit Cloud public API key is permitted.";
+    } else if (!isValidCloudEndpointUrl(cloudUrl)) {
+        error =
+            "Invalid CopilotKit Cloud endpoint URL configured.";
     } else if (
         input.cloudUrl !== undefined &&
         !isValidCloudEndpointUrl(input.cloudUrl.trim())
@@ -81,17 +104,22 @@ function extractHttpStatus(error: unknown): number | null {
         }
     }
     const message = error instanceof Error ? error.message : String(error ?? "");
-    const match = message.match(/\b(400|401|403|429|500|502|503|504)\b/);
+    const match = message.match(/\b(400|401|403|408|429|500|502|503|504)\b/);
     return match ? Number(match[1]) : null;
+}
+
+function isAbortLikeError(error: unknown): boolean {
+    return (
+        ((typeof DOMException !== "undefined" && error instanceof DOMException) ||
+            error instanceof Error) &&
+        error.name === "AbortError"
+    );
 }
 
 export function classifyTransportError(
     error: unknown
 ): ClassifiedTransportError {
-    if (
-        isAbortError(error) ||
-        (error instanceof Error && error.name === "AbortError")
-    ) {
+    if (isAbortLikeError(error)) {
         return {
             code: "ABORTED",
             userMessage: "Request was cancelled.",
@@ -115,6 +143,14 @@ export function classifyTransportError(
             isAbort: false,
         };
     }
+    if (status === 408) {
+        return {
+            code: "TIMEOUT",
+            userMessage:
+                "The request to CopilotKit Cloud timed out. Please try again.",
+            isAbort: false,
+        };
+    }
     if (status === 429) {
         return {
             code: "HTTP_429",
@@ -134,6 +170,15 @@ export function classifyTransportError(
     const message = (
         error instanceof Error ? error.message : String(error ?? "")
     ).toLowerCase();
+
+    if (message.includes("timeout") || message.includes("timed out")) {
+        return {
+            code: "TIMEOUT",
+            userMessage:
+                "The request to CopilotKit Cloud timed out. Please try again.",
+            isAbort: false,
+        };
+    }
 
     if (
         (error instanceof TypeError && message.includes("fetch")) ||
