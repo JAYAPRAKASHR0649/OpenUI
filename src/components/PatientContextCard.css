@@ -60,7 +60,7 @@
 
     border: 0;
     background: transparent;
-    color: #b64551;
+    color: var(--luvelo-primary, #BE1230);
 
     font: inherit;
     font-weight: 600;
@@ -149,7 +149,7 @@
     border-radius: 50%;
 
     background: #f8e9eb;
-    color: #c94b57;
+    color: var(--luvelo-primary, #BE1230);
 
     font-size: 19px;
     font-weight: 600;
@@ -253,7 +253,7 @@
     border-radius: 9px;
 
     background: #ffffff;
-    color: #b64551;
+    color: var(--luvelo-primary, #BE1230);
 
     padding: 11px;
 

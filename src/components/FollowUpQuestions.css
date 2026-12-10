@@ -59,7 +59,7 @@
     background: #fff0f2;
     border-radius: 10px;
 
-    color: #c81935;
+    color: var(--luvelo-primary, #BE1230);
     font-size: 19px;
     font-weight: 700;
     line-height: 1;
@@ -191,7 +191,7 @@
     background: #fff0f2;
     border-radius: 7px;
 
-    color: #c81935;
+    color: var(--luvelo-primary, #BE1230);
 
     font-size: 11px;
     font-weight: 800;
@@ -244,7 +244,7 @@
 
 .luvelo-widget .luvelo-followup-textarea:focus {
     background: #ffffff !important;
-    border-color: #c81935 !important;
+    border-color: var(--luvelo-primary, #BE1230) !important;
 
     box-shadow:
         0 0 0 3px rgba(200, 25, 53, 0.08) !important;
@@ -314,9 +314,9 @@
     margin: 14px 0 0 !important;
     padding: 11px 15px !important;
 
-    background: #c81935 !important;
+    background: var(--luvelo-primary, #BE1230) !important;
 
-    border: 1px solid #c81935 !important;
+    border: 1px solid var(--luvelo-primary, #BE1230) !important;
     border-radius: 10px !important;
 
     color: #ffffff !important;
@@ -343,8 +343,8 @@
 
 .luvelo-widget
 .luvelo-followup-submit:hover:not(:disabled) {
-    background: #aa1029 !important;
-    border-color: #aa1029 !important;
+    background: var(--luvelo-primary-dark, #9F1239) !important;
+    border-color: var(--luvelo-primary-dark, #9F1239) !important;
 }
 
 

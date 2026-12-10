@@ -126,11 +126,6 @@ export function useClinicalContext() {
             handleContextUpdate
         );
 
-        setContext(
-            window.LuveloClinicalContext ??
-            DEFAULT_CLINICAL_CONTEXT
-        );
-
         return () => {
             window.removeEventListener(
                 "luvelo:context-updated",

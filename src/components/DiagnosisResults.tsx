@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  buildHypothesisRequest,
+  parseAgentResponse,
+  parseHypothesisPayload,
+  stripHypothesisMarker,
+} from "./diagnosisParsers";
 import "./DiagnosisResults.css";
 
 type HypothesisRequestHandler = (requestText: string) => Promise<string>;
@@ -18,22 +24,6 @@ const HYPOTHESIS_OPTIONS: HypothesisOption[] = [
   { type: 0, label: "Key clinical features", symbol: "♡" },
   { type: 1, label: "Condition overview", symbol: "▤" }
 ];
-
-export function buildHypothesisRequest(
-  questionType: number,
-  disease: string,
-  medicalDescription: string,
-  uploadId = ""
-): string {
-  return [
-    `QuestionType: ${questionType}`,
-    `Disease: ${disease.trim()}`,
-    `MedicalDescription: ${medicalDescription.trim()}`,
-    `UploadId: ${uploadId.trim()}`,
-    "",
-    "Hypothesis: True"
-  ].join("\n");
-}
 
 type FindingKind =
   | "matching"
@@ -366,24 +356,6 @@ function FindingBox({ section }: { section: FindingSection }) {
   );
 
 }
-// Routing metadata is removed only from the display copy.
-export function parseAgentResponse(content: string) {
-  const text = String(content || "").replace(/\r\n/g, "\n");
-  const marker = /^[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*)?API[ \t]*Name(?:\*\*)?[ \t]*:[ \t]*(?:\*\*)?(Diagnosis|Attachment|MedicalQuestion|FollowUpQuestions|Hypothesis)(?:\*\*)?[ \t]*$/gim;
-  const matches = [...text.matchAll(marker)];
-  const apiName = matches[0]?.[1].toLowerCase() || "";
-  return { apiName, cleanContent: text.replace(marker, "").trim(),
-    isDiagnosis: apiName === "diagnosis" || apiName === "attachment" };
-}
-
-function stripHypothesisMarker(text: string): string {
-  return String(text || "")
-    // Agent routing markers must never appear in a hypothesis answer.
-    .replace(/^[ \t]*(?:\*\*)?API\s*Name\s*:\s*(?:Diagnosis|Attachment|MedicalQuestion|FollowUpQuestions|Hypothesis)(?:\*\*)?[ \t]*$/gim, "")
-    .replace(/(?:^|\n)[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*(?=\n|$)/g, "\n")
-    .trim();
-}
-
 // Convert only whitelisted HTML tags to React elements. No raw HTML injection
 // or event-handler / URL attributes are passed through.
 function hypothesisHtmlToReact(value: string): ReactNode {
@@ -548,50 +520,36 @@ function hypothesisMarkdownToReact(value: string): ReactNode {
 
 function HypothesisResponse({ response }: { response: string }) {
   const normalized = stripHypothesisMarker(response);
+  const payload = parseHypothesisPayload(normalized);
 
-  // The agent might return plain formatted text or a JSON object that wraps
-  // the original SpecificDiseaseInfoAPI response.
-  try {
-    const parsed = JSON.parse(normalized) as {
-      result?: string;
-      data?: {
-        type?: string;
-        content?: string;
-        symptoms?: Array<{ name?: string; checked?: boolean }>;
-      };
-    };
+  if (payload?.type === "differential" && Array.isArray(payload.symptoms)) {
+    return (
+      <div className="luvelo-hypothesis-result-body">
+        {payload.content && (
+          /<[a-z][\s\S]*>/i.test(payload.content)
+            ? hypothesisHtmlToReact(payload.content)
+            : hypothesisMarkdownToReact(payload.content)
+        )}
+        <ul className="luvelo-hypothesis-symptoms">
+          {payload.symptoms.map((symptom, index) => (
+            <li key={index}>
+              <span aria-hidden="true">{symptom.checked ? "☑" : "☐"}</span>
+              {" "}{symptom.name || "Unnamed symptom"}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
 
-    if (parsed.data?.type === "differential" && Array.isArray(parsed.data.symptoms)) {
-      return (
-        <div className="luvelo-hypothesis-result-body">
-          {parsed.data.content && (
-            /<[a-z][\s\S]*>/i.test(parsed.data.content)
-              ? hypothesisHtmlToReact(parsed.data.content)
-              : hypothesisMarkdownToReact(parsed.data.content)
-          )}
-          <ul className="luvelo-hypothesis-symptoms">
-            {parsed.data.symptoms.map((symptom, index) => (
-              <li key={index}>
-                <span aria-hidden="true">{symptom.checked ? "☑" : "☐"}</span>
-                {" "}{symptom.name || "Unnamed symptom"}
-              </li>
-            ))}
-          </ul>
-        </div>
-      );
-    }
-
-    if (typeof parsed.data?.content === "string") {
-      return (
-        <div className="luvelo-hypothesis-result-body">
-          {/<[a-z][\s\S]*>/i.test(parsed.data.content)
-            ? hypothesisHtmlToReact(parsed.data.content)
-            : hypothesisMarkdownToReact(parsed.data.content)}
-        </div>
-      );
-    }
-  } catch {
-    // A normal agent response is not necessarily JSON.
+  if (typeof payload?.content === "string") {
+    return (
+      <div className="luvelo-hypothesis-result-body">
+        {/<[a-z][\s\S]*>/i.test(payload.content)
+          ? hypothesisHtmlToReact(payload.content)
+          : hypothesisMarkdownToReact(payload.content)}
+      </div>
+    );
   }
 
   return (
@@ -701,7 +659,7 @@ function DiagnosisCard({
           className="luvelo-hypothesis-explore"
           aria-expanded={isExpanded}
           onClick={() => setIsExpanded(previous => !previous)}
-          style={{ cursor: "pointer", color: "#d24d57", background: "transparent", border: 0, fontWeight: 600, textAlign: "right", padding: "6px 0" }}
+          style={{ cursor: "pointer", color: "#BE1230", background: "transparent", border: 0, fontWeight: 600, textAlign: "right", padding: "6px 0" }}
         >
           <span>Explore this hypothesis</span>
           <svg
@@ -738,14 +696,14 @@ function DiagnosisCard({
                 gap: 8,
                 padding: "10px 11px",
                 textAlign: "left",
-                border: `1px solid ${selectedType === option.type ? "#d24d57" : "#e5e7eb"}`,
+                border: `1px solid ${selectedType === option.type ? "#BE1230" : "#e5e7eb"}`,
                 borderRadius: 10,
                 background: selectedType === option.type ? "#fff1f2" : "#fff",
                 cursor: isLoading ? "wait" : "pointer",
                 fontSize: 12
               }}
             >
-              <span aria-hidden="true" style={{ color: "#d24d57" }}>{option.symbol}</span>
+              <span aria-hidden="true" style={{ color: "#BE1230" }}>{option.symbol}</span>
               <span style={{ flex: 1 }}>{option.label}</span>
               <span aria-hidden="true" style={{ color: "#9ca3af" }}>›</span>
             </button>

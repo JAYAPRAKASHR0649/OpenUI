@@ -30,7 +30,7 @@
     justify-content: center;
     border-radius: 10px;
     background: #fbecee;
-    color: #d12436;
+    color: var(--luvelo-primary, #BE1230);
     font-size: 23px;
 }
 
@@ -83,7 +83,7 @@
 }
 
 .luvelo-diagnosis-card.is-primary {
-    border: 1.5px solid #ef2639;
+    border: 1.5px solid var(--luvelo-primary, #BE1230);
 }
 
 .luvelo-diagnosis-card-title {
@@ -101,7 +101,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #cc0012;
+    background: var(--luvelo-primary, #BE1230);
     color: #fff;
     border-radius: 8px;
     font-size: 15px;
@@ -295,14 +295,14 @@
 
 .luvelo-diagnosis-actions button:first-child {
     background: #fff;
-    color: #d42435;
-    border: 1px solid #d42435;
+    color: var(--luvelo-primary, #BE1230);
+    border: 1px solid var(--luvelo-primary, #BE1230);
 }
 
 .luvelo-diagnosis-actions button:last-child {
-    background: #d42435;
+    background: var(--luvelo-primary, #BE1230);
     color: #fff;
-    border: 1px solid #d42435;
+    border: 1px solid var(--luvelo-primary, #BE1230);
 }
 
 .luvelo-diagnosis-actions button:disabled {
@@ -354,7 +354,7 @@
 }
 
 .luvelo-diagnosis-card:hover,.luvelo-diagnosis-card.is-primary:hover {
-    border-color: #ef2639 !important;
+    border-color: var(--luvelo-primary, #BE1230) !important;
 }
 
 .luvelo-widget .luvelo-diagnosis-actions button:not(:disabled) {
@@ -384,7 +384,7 @@
     appearance: none;
     border: 0;
     background: transparent;
-    color: #d24d57;
+    color: var(--luvelo-primary, #BE1230);
     font-family: inherit;
     font-size: 11px !important;
     font-weight: 700;
@@ -402,7 +402,7 @@
 }
 
 .luvelo-widget .luvelo-hypothesis-explore:focus-visible,.luvelo-widget .luvelo-hypothesis-option:focus-visible {
-    outline: 2px solid #d24d57;
+    outline: 2px solid var(--luvelo-primary, #BE1230);
     outline-offset: 2px;
 }
 
@@ -450,12 +450,12 @@
 
 .luvelo-widget .luvelo-hypothesis-option:hover:not(:disabled) {
     background: #fff7f8 !important;
-    border-color: #d24d57 !important;
-    box-shadow: 0 2px 8px rgba(210,77,87,.09);
+    border-color: var(--luvelo-primary, #BE1230) !important;
+    box-shadow: 0 2px 8px rgba(190,18,48,.09);
 }
 
 .luvelo-widget .luvelo-hypothesis-option.is-selected {
-    border-color: #d24d57 !important;
+    border-color: var(--luvelo-primary, #BE1230) !important;
     background: #fff1f2 !important;
     color: #a52b3b;
 }
@@ -494,7 +494,7 @@
     justify-content: center;
     font-size: 24px;
     line-height: 1;
-    color: #d24d57;
+    color: var(--luvelo-primary, #BE1230);
     animation: luvelo-hypothesis-spin .8s linear infinite;
 }
 
@@ -564,7 +564,7 @@
 .luvelo-hypothesis-result-body blockquote {
     margin: 8px 0;
     padding: 8px 10px;
-    border-left: 3px solid #d24d57;
+    border-left: 3px solid var(--luvelo-primary, #BE1230);
     background: #fff5f6;
     border-radius: 0 6px 6px 0;
 }
@@ -587,7 +587,7 @@
 
 .luvelo-hypothesis-symptoms li span:first-child {
     flex: 0 0 auto;
-    color: #d24d57;
+    color: var(--luvelo-primary, #BE1230);
     font-size: 14px;
 }
 
@@ -670,7 +670,7 @@
 /* Keep the diagnosis cards neutral until hovered. */
 .luvelo-diagnosis-ui .luvelo-diagnosis-card,
 .luvelo-diagnosis-ui .luvelo-diagnosis-card.is-primary { border: 1px solid #dfe1e9 !important; }
-.luvelo-diagnosis-ui .luvelo-diagnosis-card:hover { border-color: #ef2639 !important; }
+.luvelo-diagnosis-ui .luvelo-diagnosis-card:hover { border-color: var(--luvelo-primary, #BE1230) !important; }
 
 /* Transcript alignment and attachment processing indicator. */
 .luvelo-widget .luvelo-transcript .luvelo-diagnosis-ui {

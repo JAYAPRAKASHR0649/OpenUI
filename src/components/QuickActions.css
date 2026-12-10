@@ -18,7 +18,7 @@
     border: 1px solid #e3b2b7;
     border-radius: 20px;
     background: #ffffff;
-    color: #d24d57;
+    color: var(--luvelo-primary, #BE1230);
     font-family: inherit;
     font-size: 12px;
     font-weight: 500;
@@ -33,17 +33,17 @@
 
 .luvelo-widget .lv-quick-action-tag:hover:not(:disabled) {
     background: #fbecee;
-    border-color: #d24d57;
+    border-color: var(--luvelo-primary, #BE1230);
 }
 
 .luvelo-widget .lv-quick-action-tag:active:not(:disabled) {
-    background: #d24d57;
-    border-color: #d24d57;
+    background: var(--luvelo-primary, #BE1230);
+    border-color: var(--luvelo-primary, #BE1230);
     color: #ffffff;
 }
 
 .luvelo-widget .lv-quick-action-tag:focus-visible {
-    outline: 2px solid #d24d57;
+    outline: 2px solid var(--luvelo-primary, #BE1230);
     outline-offset: 2px;
 }
 

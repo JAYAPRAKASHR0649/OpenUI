@@ -37,7 +37,7 @@
 .luvelo-widget .lv-welcome-intro h2 {
     margin: 8px 0 5px;
 
-    color: #d24d57;
+    color: var(--luvelo-primary, #BE1230);
 
     font-size: 19px;
     font-weight: 600;
@@ -75,9 +75,9 @@
 
     background: radial-gradient(
         circle,
-        rgba(210, 77, 87, 0.22) 0%,
-        rgba(210, 77, 87, 0.08) 55%,
-        rgba(210, 77, 87, 0) 75%
+        rgba(190, 18, 48, 0.22) 0%,
+        rgba(190, 18, 48, 0.08) 55%,
+        rgba(190, 18, 48, 0) 75%
     );
 }
 
@@ -94,9 +94,9 @@
     border-radius: 50%;
 
     background: #fff3f4;
-    color: #d24d57;
+    color: var(--luvelo-primary, #BE1230);
 
-    box-shadow: 0 3px 15px rgba(210, 77, 87, 0.1);
+    box-shadow: 0 3px 15px rgba(190, 18, 48, 0.1);
 }
 
 
@@ -208,7 +208,7 @@
 
     border-color: #e7b5bb;
 
-    box-shadow: 0 3px 10px rgba(210, 77, 87, 0.08);
+    box-shadow: 0 3px 10px rgba(190, 18, 48, 0.08);
 
     transform: translateY(-1px);
 }
@@ -236,7 +236,7 @@
     border-radius: 8px;
 
     background: #faedef;
-    color: #d24d57;
+    color: var(--luvelo-primary, #BE1230);
 }
 
 
@@ -344,7 +344,7 @@
 
 .luvelo-widget .lv-welcome-card:focus-visible,
 .luvelo-widget .lv-welcome-document:focus-visible {
-    outline: 2px solid #d24d57;
+    outline: 2px solid var(--luvelo-primary, #BE1230);
     outline-offset: 2px;
 }
 

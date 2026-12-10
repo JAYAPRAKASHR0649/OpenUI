@@ -73,7 +73,7 @@
 .luvelo-widget .luvelo-chat-body .luvelo-medical-sections li:last-child { margin-bottom: 0 !important; }
 .luvelo-widget .luvelo-chat-body .luvelo-medical-sections li p { margin: 0 0 5px !important; }
 .luvelo-widget .luvelo-medical-sections li::marker { color: #758098; }
-.luvelo-widget .luvelo-medical-sections a { color: #c81935 !important; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.luvelo-widget .luvelo-medical-sections a { color: var(--luvelo-primary, #BE1230) !important; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .luvelo-widget .luvelo-medical-sections hr { margin: 14px 0; border: 0; border-top: 1px solid #e5e8ef; }
 .luvelo-widget .luvelo-medical-result pre, .luvelo-widget .luvelo-medical-result table { max-width: 100%; overflow-x: auto; }
 .luvelo-widget .luvelo-medical-result img { max-width: 100%; height: auto; }

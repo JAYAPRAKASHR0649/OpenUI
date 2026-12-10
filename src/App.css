@@ -1,7 +1,7 @@
 
 .luvelo-widget {
-    --luvelo-primary: #d24d57;
-    --luvelo-primary-dark: #bf414b;
+    --luvelo-primary: #BE1230;
+    --luvelo-primary-dark: #9F1239;
 
     font-family: "Segoe UI", Arial, sans-serif;
 }
@@ -27,7 +27,7 @@
     align-items: center;
     justify-content: center;
 
-    box-shadow: 0 8px 28px rgba(210, 77, 87, 0.3);
+    box-shadow: 0 8px 28px rgba(190, 18, 48, 0.3);
     transition: transform 0.2s, background 0.2s;
 }
 
@@ -178,14 +178,14 @@
 /* CopilotKit theme */
 
 .luvelo-widget [data-copilotkit] {
-    --primary: #d24d57;
+    --primary: #BE1230;
     --primary-foreground: #ffffff;
     --background: #ffffff;
     --foreground: #222222;
     --muted: #f5f5f7;
     --muted-foreground: #777777;
     --border: #dedce3;
-    --ring: #d24d57;
+    --ring: #BE1230;
     --radius: 0.8rem;
 
     height: 100%;
@@ -412,7 +412,7 @@
 
 .luvelo-widget .lv-attachment-button:hover {
     background: #fcebed;
-    color: #d24d57;
+    color: #BE1230;
 }
 
 .luvelo-widget .lv-attachment-button:disabled {

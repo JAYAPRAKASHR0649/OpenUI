@@ -36,7 +36,8 @@ import WelcomeScreen from "./components/WelcomeScreen";
 import SpeechToTextButton from "./components/SpeechToTextButton";
 import MedicalQuestionResults from "./components/MedicalQuestionResults";
 import FollowUpQuestions from "./components/FollowUpQuestions";
-import DiagnosisResults, { parseAgentResponse } from "./components/DiagnosisResults";
+import DiagnosisResults from "./components/DiagnosisResults";
+import { parseAgentResponse } from "./components/diagnosisParsers";
 import "@copilotkit/react-core/v2/styles.css";
 import "./App.css";
 import "./AttachmentProgress.css";
@@ -587,11 +588,9 @@ function LuveloChat({
     const isEmbedded = mode === "embedded";
     const { patient, hasPatientContext } = useClinicalContext();
     const [isOpen, setIsOpen] = useState(() => isEmbedded);
-    const [isPatientDrawerOpen, setIsPatientDrawerOpen] = useState(false);
-    const patientDrawerVisible = hasPatientContext && isPatientDrawerOpen;
-    useEffect(() => {
-        setIsPatientDrawerOpen(false);
-    }, [patient?.patientId, patient?.visitId]);
+    const activePatientKey = patient ? `${patient.patientId}:${patient.visitId}` : null;
+    const [drawerPatientKey, setDrawerPatientKey] = useState<string | null>(null);
+    const patientDrawerVisible = hasPatientContext && activePatientKey !== null && drawerPatientKey === activePatientKey;
     const [isProcessing, setIsProcessing] = useState(false);
     const [progressLabel, setProgressLabel] = useState("");
     const [attachmentError, setAttachmentError] = useState("");
@@ -796,7 +795,7 @@ function LuveloChat({
                         <button type="button" className="lv-patient-header-profile"
                             aria-label="View patient profile" aria-expanded={patientDrawerVisible}
                             aria-controls="lv-patient-drawer"
-                            onClick={() => setIsPatientDrawerOpen(value => !value)}>
+                            onClick={() => setDrawerPatientKey(current => current === activePatientKey ? null : activePatientKey)}>
                             <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <rect x="3" y="4" width="18" height="16" rx="3" />
                                 <circle cx="9" cy="10" r="2" />
@@ -818,7 +817,7 @@ function LuveloChat({
                 </header>
                 )}
                 {patientDrawerVisible && patient && (
-                    <PatientContextCard patient={patient} onClose={() => setIsPatientDrawerOpen(false)} />
+                    <PatientContextCard patient={patient} onClose={() => setDrawerPatientKey(null)} />
                 )}
                 <main className="luvelo-chat-body" style={patientDrawerVisible ? { display: "none" } : undefined}>
                     <ChatErrorContext.Provider value={attachmentError || cloudError}>
