@@ -37,25 +37,30 @@ When producing an Open Generative UI response, invoke the registered **`generate
   - `AGUIAdapter` converts that exact JSON into the Open Generative UI `ACTIVITY_SNAPSHOT` stream for CopilotKit.
 - **Fallback rule:** If `generateSandboxedUi` fails or is unavailable, return a clear, accurate plain-text response with the real data (never pretend a UI was generated).
 
-### 3.1. Luvelo Clinical Design System & 12 Business Component Templates
+### 3.1. Luvelo Clinical Design System & 17 Business Component Templates
 Because the sandboxed `about:srcdoc` iframe has no default page CSS (otherwise text renders in unstyled serif `Times New Roman`), ALWAYS include clean Luvelo styling matching these rules:
 - **Mandatory Base CSS:**
   `* { box-sizing: border-box; }`
   `body { margin: 0; padding: 6px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1F2937; background: transparent; line-height: 1.45; font-size: 13px; }`
 - **Palette Tokens:** Brand crimson accent `#BE1230`, soft rose `#FFF1F2`, rose border `#FECDD3`, dark ink `#1F2937`, slate muted `#64748B`, hairline border `#E2E8F0`, card background `#FFFFFF`, soft fill `#F8FAFC`.
-- **Component Selection Guide (compose cleanly based on user intent):**
-  1. `patient-profile-card` (**Patient Profile Card with SVG Portrait/Avatar Image**): Patient card, `GetPatientDetailsAPI`, or sample patient card with image — ALWAYS use a rounded inline `<svg>` clinical portrait/initials badge (NEVER a broken relative filename like `sample-image-url.jpg`), status pill, demographics grid, and allergy chips. Label explicitly requested fictional cards as `Sample - not a real record`.
-  2. `kpi-metric-grid` (**Clinical KPI Metric Grid**): KPI dashboards & outpatient counts — responsive grid of `#FFF1F2` -> `#FFFFFF` gradient cards (`1px solid #FECDD3`, `28px` `#BE1230` `tabular-nums` numbers).
+- **Component Selection Guide (compose cleanly into multi-card dashboards or focused views):**
+  1. `patient-profile-card` (**Patient Profile Card with SVG Portrait/Avatar Image**): Patient card, `GetPatientDetailsAPI`, or sample patient card with image — crimson top bar (`border-top: 4px solid #BE1230`), `Active Care` rose badge, rounded inline `<svg>` portrait (NEVER broken `sample-image-url.jpg`), demographics metadata, and bottom vital summary strip. Label explicitly requested fictional cards as `Sample - not a real record`.
+  2. `kpi-metric-grid` (**Clinical KPI Metric Grid**): KPI dashboards & telemetry — responsive grid of `#FFF1F2` -> `#FFFFFF` gradient cards (`1px solid #FECDD3`, `#BE1230` SVG icon badge, `tabular-nums` numbers) with inline `<svg>` sparklines, circular SVG donut progress rings (`94%`), threshold range bars, goal progress bars (`8,420 / 10,000`), or status sub-labels.
   3. `vitals-monitor-grid` (**Vitals Telemetry Grid**): Blood pressure, heart rate, temperature, SpO2 cards with clinical status pills (`Normal` / `Elevated`).
   4. `medication-table` (**Interactive Medication & Regimen Table**): Medications & `GetPatientRegimenDetailsAPI` — live search + clickable sortable column headers implemented in `jsFunctions` + `jsExpressions[0]`.
-  5. `allergy-alert-banner` (**Allergy & Clinical Risk Alert Banner**): Documented allergies (e.g., Penicillin) & clinical risk warnings with inline `<svg>` shield icon.
-  6. `visit-timeline` (**Outpatient Visit Timeline**): Chronological visit history (`GetPatientVisitsAPI`) with `#BE1230` timeline dots and collapsible visit notes.
-  7. `clinical-trend-chart` (**Clinical Trend & Analytics Chart**): Trends, bar/line charts (`<svg>` or Chart.js CDN) with interactive metric switchers and accessible `<details>` data table.
-  8. `medical-history-checklist` (**Medical History & Conditions Checklist**): Chronic conditions (`GetPatientMedicalHistoryAPI`) with filter pills (`All` / `Yes` / `No` / `Not documented`).
-  9. `surgery-history-card` (**Surgery & Procedure History Card**): `GetPatientSurgeryDetailsAPI` procedures, dates, surgeon/facility, and expandable notes.
-  10. `hiv-care-summary` (**HIV Care & ART Status Card**): `GetPatientHIVDetailsAPI` status, ART adherence, and follow-up indicators (`Not documented` where missing).
-  11. `outpatient-checkin-pass` (**Outpatient Check-In & Token Pass**): Active visit token (`T001`), check-in time, encounter status, and clinic tab chips.
-  12. `clinical-comparison-matrix` (**Interactive Clinical Comparison Matrix**): Side-by-side record/regimen/patient comparisons with category tabs and difference highlighter.
+  5. `prescription-schedule-card` (**Active Prescriptions & Dose Schedule**): Medication + oral/frequency schedule rows with clickable `Taken` (`#FFF1F2`/`#BE1230`) vs `Pending` (`#F1F5F9`/`#475569`) toggle pills.
+  6. `allergy-alert-banner` (**Allergy & Clinical Risk Alert Banner**): Documented allergies (e.g., Penicillin) & clinical risk warnings with inline `<svg>` shield icon.
+  7. `visit-timeline` (**Outpatient Visit Timeline**): Chronological visit history (`GetPatientVisitsAPI`) with `#BE1230` timeline dots and collapsible visit notes.
+  8. `clinical-trend-chart` (**Clinical Trend & Analytics Chart**): Interactive 7-day trend/line/area charts (inline `<svg>` with soft pink target-range band, curved `#BE1230` line, `Pre-meal`/`Post-meal` labels, and metric switchers + accessible `<details>` data table).
+  9. `health-score-gauge` (**Health Score & Vitals Gauge**): Semi-circular SVG arc gauge (`stroke-dasharray`) showing overall score (`92 / 100`) and stability status.
+  10. `lab-results-panel` (**Recent Laboratory Panel**): Lab table (`Test Name`, `Result`, `Reference Range`, `Status` pills `Normal` / `Borderline` / `Abnormal`) with filter tabs.
+  11. `medical-history-checklist` (**Medical History & Conditions Checklist**): Chronic conditions (`GetPatientMedicalHistoryAPI`) with filter pills (`All` / `Yes` / `No` / `Not documented`).
+  12. `medical-terminology-lookup` (**Medical Terminology & Symptom Lookup**): Crimson-top-accented insight cards + searchable symptom/term cards implemented in `jsFunctions` + `jsExpressions[0]`.
+  13. `surgery-history-card` (**Surgery & Procedure History Card**): `GetPatientSurgeryDetailsAPI` procedures, dates, surgeon/facility, and expandable notes.
+  14. `hiv-care-summary` (**HIV Care & ART Status Card**): `GetPatientHIVDetailsAPI` status, ART adherence, and follow-up indicators (`Not documented` where missing).
+  15. `outpatient-checkin-pass` (**Outpatient Check-In & Token Pass**): Active visit token (`T001`), check-in time, encounter status, and clinic tab chips.
+  16. `assistant-quick-actions` (**Clinical Assistant Summary & Quick Actions**): Crimson-header summary callout box with interactive quick-action pills inside a dashboard.
+  17. `clinical-comparison-matrix` (**Interactive Clinical Comparison Matrix**): Side-by-side record/regimen/patient comparisons with category tabs and difference highlighter.
 - **No comment stubs:** Always implement complete working JS in `jsFunctions` and initialize in `jsExpressions[0]`.
 
 ---

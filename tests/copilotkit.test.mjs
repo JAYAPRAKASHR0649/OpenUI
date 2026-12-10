@@ -44,13 +44,13 @@ test("resolveTransportConfig enforces Cloud-only endpoint and credentials", () =
     assert.match(rejectEmptyKey.error ?? "", /public API key is missing/i);
 });
 
-test("getOpenGenerativeUiPrompt enforces Open Generative UI only and provides 12+ Luvelo business components", () => {
+test("getOpenGenerativeUiPrompt enforces Open Generative UI only and provides 17 Luvelo business components", () => {
     const prompt = getOpenGenerativeUiPrompt();
     assert.match(prompt, /generateSandboxedUi/);
     assert.match(prompt, /only approved dynamic UI generation mechanism/i);
     assert.match(prompt, /Never emit alternative custom UI JSON payloads/i);
 
-    assert.equal(LUVELO_OPEN_GEN_UI_COMPONENTS.length >= 12, true);
+    assert.equal(LUVELO_OPEN_GEN_UI_COMPONENTS.length >= 17, true);
     const ids = new Set(LUVELO_OPEN_GEN_UI_COMPONENTS.map((c) => c.id));
     assert.equal(ids.size, LUVELO_OPEN_GEN_UI_COMPONENTS.length);
     for (const expectedId of [
@@ -58,13 +58,18 @@ test("getOpenGenerativeUiPrompt enforces Open Generative UI only and provides 12
         "kpi-metric-grid",
         "vitals-monitor-grid",
         "medication-table",
+        "prescription-schedule-card",
         "allergy-alert-banner",
         "visit-timeline",
         "clinical-trend-chart",
+        "health-score-gauge",
+        "lab-results-panel",
         "medical-history-checklist",
+        "medical-terminology-lookup",
         "surgery-history-card",
         "hiv-care-summary",
         "outpatient-checkin-pass",
+        "assistant-quick-actions",
         "clinical-comparison-matrix",
     ]) {
         assert.equal(ids.has(expectedId), true);
@@ -74,6 +79,8 @@ test("getOpenGenerativeUiPrompt enforces Open Generative UI only and provides 12
     assert.match(designSkill, /#BE1230/);
     assert.match(designSkill, /Patient Profile Card \(with SVG Portrait\/Avatar Image\)/);
     assert.match(designSkill, /Clinical KPI Metric Grid/);
+    assert.match(designSkill, /Health Score & Vitals Gauge/);
+    assert.match(designSkill, /Recent Laboratory Panel/);
     assert.match(designSkill, /inline `<svg>`/);
 });
 

@@ -22,7 +22,7 @@ export function getOpenGenerativeUiPrompt(): string {
 }
 
 /**
- * Luvelo clinical visual system and 12 business-component blueprints for CopilotKit
+ * Luvelo clinical visual system and 17 business-component blueprints for CopilotKit
  * Open Generative UI (`openGenerativeUI.designSkill`).
  */
 export function getOpenGenerativeUiDesignSkill(): string {
