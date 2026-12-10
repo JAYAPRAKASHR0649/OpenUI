@@ -28,10 +28,7 @@ import {
     resolveTransportConfig,
     type TransportMode,
 } from "./transport";
-import A2UIResponse, { readA2UI } from "./components/A2UIResponse";
-import OpenUIResponse from "./components/OpenUIResponse";
-import { looksLikeOpenUIStreaming, readOpenUI } from "./openui/detect";
-import { getOpenUISystemPrompt } from "./openui/library";
+import { getOpenGenerativeUiPrompt } from "./openGenerativeUiPrompt";
 import ClinicalContext from "./ClinicalContext";
 import { useClinicalContext } from "./useClinicalContext";
 import PatientContextCard from "./components/PatientContextCard";
@@ -45,7 +42,6 @@ import "./App.css";
 import "./AttachmentProgress.css";
 import "./ChatPolish.css";
 import "./components/PatientHeader.css";
-import { luveloCatalog } from "./a2ui/catalog";
 const AGENT_ID = COPILOTKIT_CONFIG.agentId;
 type ChatInputProps = ComponentProps<typeof CopilotChatInput>;
 type ChatViewProps = ComponentProps<typeof CopilotChatView>;
@@ -409,8 +405,6 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
         | { kind: "followup"; key: string; content: string; originalDescription: string }
         | { kind: "answers"; key: string; content: string }
         | { kind: "medical"; key: string; content: string }
-        | { kind: "openui"; key: string; content: string; streaming: boolean }
-        | { kind: "a2ui"; key: string; content: string }
     > = [];
     let pending: ChatMessage[] = [];
     const flush = () => {
@@ -460,32 +454,13 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
             return;
         }
 
-        // Buffer the current reply until the run completes unless it is streaming
-        // OpenUI Lang, so API Name markers do not flash during DxGPT runs.
+        // Buffer plain-text assistant replies until the run completes so API Name
+        // markers do not flash during DxGPT runs.
         if (isRunning && index > lastUserIndex && !isLocalReply) {
-            if (looksLikeOpenUIStreaming(message.content)) {
-                flush();
-                rows.push({
-                    kind: "openui",
-                    key: message.id,
-                    content: message.content,
-                    streaming: true,
-                });
-            }
             return;
         }
 
         const parsed = getDisplayResponse(message.content);
-
-        if (import.meta.env.DEV) {
-            console.log("[A2UI DEBUG]", {
-                contentType: typeof message.content,
-                detected: Boolean(readA2UI(message.content)),
-                isLocalReply,
-                apiName: parsed.apiName,
-                isDiagnosis: parsed.isDiagnosis,
-            });
-        }
 
         if (parsed.apiName === "medicalquestion" && parsed.cleanContent) {
             flush();
@@ -504,16 +479,6 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
                 ? parsed.cleanContent
                 : formatFinalResult(json);
             rows.push({ kind: "diagnosis", key: message.id, content, originalDescription });
-        } else if (!isLocalReply &&
-            !/(?:Improve Result|Refine Diagnosis|Hypothesis):\s*true\b/i.test(originalDescription) &&
-            readOpenUI(message.content)) {
-            flush();
-            rows.push({ kind: "openui", key: message.id, content: message.content, streaming: false });
-        } else if (!isLocalReply &&
-            !/(?:Improve Result|Refine Diagnosis|Hypothesis):\s*true\b/i.test(originalDescription) &&
-            readA2UI(message.content)) {
-            flush();
-            rows.push({ kind: "a2ui", key: message.id, content: message.content });
         } else {
             pending.push({ ...message, content: parsed.cleanContent });
         }
@@ -524,7 +489,7 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
     // Hidden hypothesis requests and tool acknowledgements do not trigger this.
     let latestResponseId: string | undefined;
     for (const row of rows) {
-        if (row.kind === "diagnosis" || row.kind === "medical" || row.kind === "followup" || row.kind === "openui" || row.kind === "a2ui") {
+        if (row.kind === "diagnosis" || row.kind === "medical" || row.kind === "followup") {
             latestResponseId = row.key;
         } else if (row.kind === "messages") {
             for (const message of row.messages) {
@@ -563,14 +528,6 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
                     <div key={row.key} style={{ display: "flow-root", flex: "0 0 auto", width: "100%", minWidth: 0, position: "relative" }}>
                         {row.kind === "diagnosis" ? (
                             <DiagnosisResults content={row.content} originalDescription={row.originalDescription} onSubmitClinical={submitClinical} onHypothesisRequest={requestHypothesis} />
-                        ) : row.kind === "openui" ? (
-                            <OpenUIResponse
-                                content={row.content}
-                                isStreaming={row.streaming}
-                                onActionPrompt={submitClinical}
-                            />
-                        ) : row.kind === "a2ui" ? (
-                            <A2UIResponse content={row.content} />
                         ) : row.kind === "medical" ? (
                             <MedicalQuestionResults content={row.content} />
                         ) : row.kind === "answers" ? (
@@ -605,10 +562,10 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
     );
 }
 
-function OpenUIContext() {
-    const prompt = useMemo(() => getOpenUISystemPrompt(), []);
+function OpenGenerativeUiRoutingContext() {
+    const prompt = useMemo(() => getOpenGenerativeUiPrompt(), []);
     useAgentContext({
-        description: "OpenUI Lang response format and component catalog",
+        description: "Open Generative UI routing instructions (generateSandboxedUi only)",
         value: prompt,
     });
     return null;
@@ -1110,14 +1067,9 @@ export default function App({
             messageFilter={normalizeMessages}
             onError={handleProviderError}
             openGenerativeUI={{}}
-
-            a2ui={{
-                catalog: luveloCatalog,
-                includeSchema: true
-            }}
         >
             <ClinicalContext />
-            <OpenUIContext />
+            <OpenGenerativeUiRoutingContext />
 
             <ChatErrorBoundary mode={mode} hideHeader={hideHeader}>
                 <LuveloChat

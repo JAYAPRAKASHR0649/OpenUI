@@ -13,6 +13,7 @@ import {
     resolveTransportConfig,
 } from "../src/transport.ts";
 import { getPatientDisplayContext } from "../src/useClinicalContext.ts";
+import { getOpenGenerativeUiPrompt } from "../src/openGenerativeUiPrompt.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
@@ -40,6 +41,13 @@ test("resolveTransportConfig enforces Cloud-only endpoint and credentials", () =
 
     const rejectEmptyKey = resolveTransportConfig({ publicApiKey: "" });
     assert.match(rejectEmptyKey.error ?? "", /public API key is missing/i);
+});
+
+test("getOpenGenerativeUiPrompt enforces Open Generative UI only and prohibits alternative UI payloads", () => {
+    const prompt = getOpenGenerativeUiPrompt();
+    assert.match(prompt, /generateSandboxedUi/);
+    assert.match(prompt, /only approved dynamic UI generation mechanism/i);
+    assert.match(prompt, /Never emit alternative custom UI JSON payloads/i);
 });
 
 test("classifyTransportError categorizes all failure modes safely without leaking secrets", () => {
@@ -328,13 +336,21 @@ test("ProxiedCopilotRuntimeAgent preserves multimodal attachments and applies me
     assert.equal(outboundParts[1].mimeType, "application/pdf");
 });
 
-test("Built dist/copilotkit.js bundle exposes CopilotKitEmbed, Open Generative UI, A2UI, and removes direct OutSystems URLs", () => {
+test("Built dist/copilotkit.js bundle exposes CopilotKitEmbed, Open Generative UI only, and removes A2UI, OpenUI Lang, and direct OutSystems URLs", () => {
     const bundlePath = path.join(projectRoot, "dist", "copilotkit.js");
     const bundle = fs.readFileSync(bundlePath, "utf8");
 
     assert.equal(bundle.includes("luvelo-af-1-dev"), false);
     assert.equal(bundle.includes("AGUIAdapter/RunAgent"), false);
     assert.equal(bundle.includes("[A2UI DEBUG]"), false);
+    assert.equal(bundle.includes("luveloCatalog"), false);
+    assert.equal(bundle.includes("GetPatientDetailsAPI"), false);
+    assert.equal(bundle.includes("A2UIResponse"), false);
+    assert.equal(bundle.includes("OpenUIResponse"), false);
+    assert.equal(bundle.includes("readA2UI"), false);
+    assert.equal(bundle.includes("readOpenUI"), false);
+    assert.equal(bundle.includes("openUILibrary"), false);
+    assert.equal(bundle.includes("openui-lang"), false);
 
     assert.equal(bundle.includes("CopilotKitEmbed"), true);
     assert.equal(bundle.includes("mountValidation"), true);

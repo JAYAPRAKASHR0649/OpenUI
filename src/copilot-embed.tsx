@@ -4,7 +4,7 @@ import {
     DEFAULT_CLINICAL_CONTEXT,
     type ClinicalApplicationContext,
 } from "./ClinicalContext.types";
-import { getOpenUISystemPrompt } from "./openui/library";
+import { getOpenGenerativeUiPrompt } from "./openGenerativeUiPrompt";
 import ContractValidation from "./components/ContractValidation";
 
 export type MountOptions = Omit<AppProps, "patientHealthId">;
@@ -31,7 +31,7 @@ function resolveTargetContainer(containerId: string): HTMLElement | null {
     return null;
 }
 
-// Mount CopilotKit + OpenUI into an OutSystems container
+// Mount CopilotKit into an OutSystems container
 
 export function mount(
     containerId: string = DEFAULT_CONTAINER_ID,
@@ -156,10 +156,10 @@ export function setContext(
 }
 
 
-// Return the OpenUI Lang system prompt for backend / CopilotKit Cloud agent setup
+// Return the Open Generative UI routing prompt for backend / CopilotKit Cloud agent setup
 
 export function getOpenUIPrompt(): string {
-    return getOpenUISystemPrompt();
+    return getOpenGenerativeUiPrompt();
 }
 
 
