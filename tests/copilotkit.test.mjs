@@ -337,6 +337,8 @@ test("Built dist/copilotkit.js bundle exposes CopilotKitEmbed, Open Generative U
     assert.equal(bundle.includes("[A2UI DEBUG]"), false);
 
     assert.equal(bundle.includes("CopilotKitEmbed"), true);
+    assert.equal(bundle.includes("mountValidation"), true);
+    assert.equal(bundle.includes("unmountValidation"), true);
     assert.equal(bundle.includes("e.mount="), true);
     assert.equal(bundle.includes("e.unmount="), true);
     assert.equal(bundle.includes("e.setContext="), true);

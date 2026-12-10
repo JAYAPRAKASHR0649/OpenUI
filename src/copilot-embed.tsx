@@ -5,6 +5,7 @@ import {
     type ClinicalApplicationContext,
 } from "./ClinicalContext.types";
 import { getOpenUISystemPrompt } from "./openui/library";
+import ContractValidation from "./components/ContractValidation";
 
 export type MountOptions = Omit<AppProps, "patientHealthId">;
 
@@ -15,6 +16,7 @@ interface MountedRoot {
 }
 
 const roots = new Map<string, MountedRoot>();
+const validationRoots = new Map<string, MountedRoot>();
 
 function resolveTargetContainer(containerId: string): HTMLElement | null {
     const byId = document.getElementById(containerId);
@@ -95,6 +97,42 @@ export function mount(
     root.render(element);
 }
 
+export function mountValidation(containerId: string) {
+    const targetId = containerId?.trim();
+    if (!targetId) {
+        console.error("[SD1-SDM1 validation] A container ID is required.");
+        return;
+    }
+
+    const container = document.getElementById(targetId);
+    if (!container) {
+        console.error("[SD1-SDM1 validation] Container not found:", targetId);
+        return;
+    }
+
+    const existingRoot = validationRoots.get(targetId);
+    if (existingRoot) {
+        if (existingRoot.container === container && container.isConnected) {
+            existingRoot.root.render(<ContractValidation />);
+            return;
+        }
+        existingRoot.root.unmount();
+        validationRoots.delete(targetId);
+    }
+
+    const root = createRoot(container);
+    validationRoots.set(targetId, { container, root });
+    root.render(<ContractValidation />);
+}
+
+export function unmountValidation(containerId: string) {
+    const targetId = containerId?.trim();
+    if (!targetId) return;
+    const mountedRoot = validationRoots.get(targetId);
+    if (!mountedRoot) return;
+    mountedRoot.root.unmount();
+    validationRoots.delete(targetId);
+}
 
 // Push or update OutSystems clinical context into the mounted widget
 
