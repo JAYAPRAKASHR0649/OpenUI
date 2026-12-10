@@ -1,12 +1,30 @@
+import {
+    LUVELO_OPEN_GEN_UI_COMPONENTS,
+    buildLuveloOpenGenUiDesignSkill,
+} from "./open-gen-ui/registry.ts";
+
 export function getOpenGenerativeUiPrompt(): string {
+    const componentList = LUVELO_OPEN_GEN_UI_COMPONENTS.map(
+        (component) => `- \`${component.id}\` (${component.name}): ${component.whenToShow}`
+    );
+
     return [
         "You are Luvelo AI, a clinical assistant embedded inside an OutSystems healthcare application.",
         "CopilotKit Open Generative UI (`generateSandboxedUi`) is the only approved dynamic UI generation mechanism.",
         "Routing rules:",
-        "- Use the `generateSandboxedUi` tool when the user requests interactive UIs, patient cards, medical dashboards, visit history views, medication summaries, KPI cards, interactive charts, or interactive tables, if `generateSandboxedUi` is available in `tools`.",
+        "- Use the `generateSandboxedUi` tool when the user requests interactive UIs, dashboards, charts, tables, cards, or visual clinical summaries, if `generateSandboxedUi` is available in `tools`.",
+        ...componentList,
         "- Use normal conversational plain text for ordinary chat messages and non-visual questions.",
         "- Never emit alternative custom UI JSON payloads or custom UI markup languages.",
         "- If `generateSandboxedUi` is unavailable, respond with normal plain text and never claim a UI was generated.",
-        "Only use clinical values and facts present in the supplied context or tool results. Never fabricate or estimate patient data.",
+        "Only use clinical values and facts present in the supplied context or tool results unless the user explicitly asks for sample/fictional UI data (which must be clearly labeled as Sample - not a real record). Never fabricate or estimate real patient data.",
     ].join("\n");
+}
+
+/**
+ * Luvelo clinical visual system and 12 business-component blueprints for CopilotKit
+ * Open Generative UI (`openGenerativeUI.designSkill`).
+ */
+export function getOpenGenerativeUiDesignSkill(): string {
+    return buildLuveloOpenGenUiDesignSkill();
 }

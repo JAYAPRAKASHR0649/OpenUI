@@ -28,7 +28,7 @@ import {
     resolveTransportConfig,
     type TransportMode,
 } from "./transport";
-import { getOpenGenerativeUiPrompt } from "./openGenerativeUiPrompt";
+import { getOpenGenerativeUiDesignSkill, getOpenGenerativeUiPrompt } from "./openGenerativeUiPrompt";
 import ClinicalContext from "./ClinicalContext";
 import { useClinicalContext } from "./useClinicalContext";
 import PatientContextCard from "./components/PatientContextCard";
@@ -1010,6 +1010,10 @@ export default function App({
             };
         });
     }, [buildOutgoingPrefix]);
+    const openGenerativeUiConfig = useMemo(
+        () => ({ designSkill: getOpenGenerativeUiDesignSkill() }),
+        []
+    );
     const [cloudError, setCloudError] = useState("");
     const clearCloudError = useCallback(() => setCloudError(""), []);
     const handleProviderError = useCallback((event: {
@@ -1066,7 +1070,7 @@ export default function App({
             agentId={config.agentId}
             messageFilter={normalizeMessages}
             onError={handleProviderError}
-            openGenerativeUI={{}}
+            openGenerativeUI={openGenerativeUiConfig}
         >
             <ClinicalContext />
             <OpenGenerativeUiRoutingContext />

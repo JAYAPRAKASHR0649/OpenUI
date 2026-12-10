@@ -13,7 +13,8 @@ import {
     resolveTransportConfig,
 } from "../src/transport.ts";
 import { getPatientDisplayContext } from "../src/useClinicalContext.ts";
-import { getOpenGenerativeUiPrompt } from "../src/openGenerativeUiPrompt.ts";
+import { getOpenGenerativeUiDesignSkill, getOpenGenerativeUiPrompt } from "../src/openGenerativeUiPrompt.ts";
+import { LUVELO_OPEN_GEN_UI_COMPONENTS } from "../src/open-gen-ui/registry.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
@@ -43,11 +44,37 @@ test("resolveTransportConfig enforces Cloud-only endpoint and credentials", () =
     assert.match(rejectEmptyKey.error ?? "", /public API key is missing/i);
 });
 
-test("getOpenGenerativeUiPrompt enforces Open Generative UI only and prohibits alternative UI payloads", () => {
+test("getOpenGenerativeUiPrompt enforces Open Generative UI only and provides 12+ Luvelo business components", () => {
     const prompt = getOpenGenerativeUiPrompt();
     assert.match(prompt, /generateSandboxedUi/);
     assert.match(prompt, /only approved dynamic UI generation mechanism/i);
     assert.match(prompt, /Never emit alternative custom UI JSON payloads/i);
+
+    assert.equal(LUVELO_OPEN_GEN_UI_COMPONENTS.length >= 12, true);
+    const ids = new Set(LUVELO_OPEN_GEN_UI_COMPONENTS.map((c) => c.id));
+    assert.equal(ids.size, LUVELO_OPEN_GEN_UI_COMPONENTS.length);
+    for (const expectedId of [
+        "patient-profile-card",
+        "kpi-metric-grid",
+        "vitals-monitor-grid",
+        "medication-table",
+        "allergy-alert-banner",
+        "visit-timeline",
+        "clinical-trend-chart",
+        "medical-history-checklist",
+        "surgery-history-card",
+        "hiv-care-summary",
+        "outpatient-checkin-pass",
+        "clinical-comparison-matrix",
+    ]) {
+        assert.equal(ids.has(expectedId), true);
+    }
+
+    const designSkill = getOpenGenerativeUiDesignSkill();
+    assert.match(designSkill, /#BE1230/);
+    assert.match(designSkill, /Patient Profile Card \(with SVG Portrait\/Avatar Image\)/);
+    assert.match(designSkill, /Clinical KPI Metric Grid/);
+    assert.match(designSkill, /inline `<svg>`/);
 });
 
 test("classifyTransportError categorizes all failure modes safely without leaking secrets", () => {
@@ -359,7 +386,11 @@ test("Built dist/copilotkit.js bundle exposes CopilotKitEmbed, Open Generative U
     assert.equal(bundle.includes("e.unmount="), true);
     assert.equal(bundle.includes("e.setContext="), true);
     assert.equal(bundle.includes("e.getOpenUIPrompt="), true);
-    assert.equal(bundle.includes("openGenerativeUI:{}"), true);
+    assert.equal(bundle.includes("openGenerativeUI:"), true);
+    assert.equal(bundle.includes("designSkill:"), true);
+    assert.equal(bundle.includes("#BE1230"), true);
+    assert.equal(bundle.includes("Clinical KPI Metric Grid"), true);
+    assert.equal(bundle.includes("Patient Profile Card (with SVG Portrait/Avatar Image)"), true);
     assert.equal(bundle.includes("generateSandboxedUi"), true);
     assert.equal(bundle.includes("open-generative-ui"), true);
     assert.equal(bundle.includes("https://api.cloud.copilotkit.ai/copilotkit/v1"), true);
