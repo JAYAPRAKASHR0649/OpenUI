@@ -10,8 +10,11 @@ export const kpiMetricGridSpec: OpenGenUiComponentSpec = {
     name: "Clinical KPI Metric Grid",
     whenToShow: "KPI dashboards, outpatient volume summaries (Total Patients, Active Visits, Completed Visits), daily metrics, adherence rates, or headline clinical counts.",
     recipe: [
-        "CSS grid (`grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;`).",
-        `Each KPI card uses \`background: linear-gradient(135deg, ${T.softRose} 0%, ${T.surfaceWhite} 100%); border: 1px solid ${T.roseBorder}; border-radius: 13px; padding: 13px 14px;\` with a 28px soft \`${T.softRose}\` icon badge (\`${T.accentCrimson}\` SVG icon).`,
-        `Include prominent \`tabular-nums\` value (\`24px–28px\` bold \`${T.ink}\` or \`${T.accentCrimson}\`) + unit and pick the best matching mini-visual: (a) inline \`<svg>\` mini sparkline + delta label, (b) green/amber status word (\`Optimal\` / \`Elevated\`), (c) horizontal threshold range bar, (d) inline \`<svg>\` circular donut progress ring (\`94%\`), or (e) horizontal goal fill bar (\`8,420 / 10,000\`).`,
+        "CSS grid (`grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;`) with `#FFF1F2` -> `#FFFFFF` gradient cards (`1px solid #FECDD3; border-radius: 13px; padding: 12px 14px;`). ALWAYS include real numeric values (never omit numbers or write `/* ... */` comments):",
+        `1) Sparkline KPI: \`72 bpm\` + \`<svg width="64" height="22" viewBox="0 0 64 22"><polyline fill="none" stroke="${T.accentCrimson}" stroke-width="2" points="2,18 14,12 26,15 38,7 50,10 62,4"/></svg>\`.`,
+        "2) Status KPI: `118/76 mmHg` + green `Optimal` badge.",
+        `3) Range bar KPI: \`94 mg/dL\` + \`<div style="height:6px;background:${T.roseBorder};border-radius:99px"><div style="width:62%;height:100%;background:${T.accentCrimson};border-radius:99px"></div></div>\`.`,
+        `4) Donut ring KPI: \`94%\` + \`<svg width="42" height="42" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" stroke="${T.roseBorder}" stroke-width="5"/><circle cx="22" cy="22" r="17" fill="none" stroke="${T.accentCrimson}" stroke-width="5" stroke-dasharray="100 107" stroke-linecap="round" transform="rotate(-90 22 22)"/></svg>\`.`,
+        `5) Goal bar KPI: \`8,420 / 10,000\` + \`<div style="height:6px;background:${T.border};border-radius:99px"><div style="width:84%;height:100%;background:${T.accentCrimson};border-radius:99px"></div></div>\`.`,
     ].join(" "),
 };

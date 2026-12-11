@@ -11,8 +11,7 @@ export const patientProfileCardSpec: OpenGenUiComponentSpec = {
     whenToShow: "Patient card requests, patient demographic retrievals, active patient profiles, or sample patient card requests (including requests asking for an image/avatar).",
     recipe: [
         `White card (\`border: 1px solid ${T.border}; border-top: 4px solid ${T.accentCrimson}; border-radius: 13px; background: ${T.surfaceWhite}; padding: 14px;\`).`,
-        `Top title row with \`Patient Profile\` (\`14px\` bold) and soft rose pill badge (\`Active Care\`, \`${T.softRose}\` bg, \`${T.accentCrimson}\` text).`,
-        "Profile flex row with a 56px rounded portrait/avatar rendered using an **inline `<svg>`** (NEVER use broken relative image filenames like `sample-image-url.jpg`), full name + age (`16px` bold `#1F2937`), gender/blood group line, and Health ID + Allergy line (`#64748B`).",
-        `Bottom compact summary strip (\`background: ${T.surfaceAlt}; border-top: 1px solid ${T.divider};\`) with small \`${T.accentCrimson}\` inline SVG icons for BMI, BP, Heart Rate, or Visit ID.`,
+        `MUST embed this complete avatar SVG (\`48x48\`): \`<svg width="48" height="48" viewBox="0 0 48 48"><circle cx="24" cy="24" r="24" fill="${T.softRose}"/><circle cx="24" cy="18" r="8" fill="${T.accentCrimson}"/><path d="M10 40c2-7 8-11 14-11s12 4 14 11" fill="${T.accentCrimson}"/></svg>\`.`,
+        "Render real patient/context fields (or complete synthetic sample values like `Sarah Jenkins, 42`, `Female · O+`, `ID: #PX-88421`, `Allergy: Penicillin`, `Active Care` badge) plus bottom vitals strip — NEVER output literal field templates like `Patient Name, Age, Gender, Health ID`.",
     ].join(" "),
 };

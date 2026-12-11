@@ -9,7 +9,7 @@ export const prescriptionScheduleCardSpec: OpenGenUiComponentSpec = {
     name: "Active Prescriptions & Dose Schedule",
     whenToShow: "Daily prescription schedules, dose adherence checklists (Metformin, Lisinopril, Atorvastatin), or medication timing summaries.",
     recipe: [
-        `White card (\`border: 1px solid ${T.border}; border-radius: 13px; background: ${T.surfaceWhite}; padding: 14px;\`) listing compact medication rows (\`border-bottom: 1px solid ${T.divider};\`).`,
-        `Show drug name + dose (\`13px\` bold \`${T.ink}\`) and route/frequency subtitle (\`Oral, twice daily\`, \`${T.mutedSlate}\`) on the left, paired with a clickable status pill button on the right (\`Taken\` in soft \`${T.softRose}\`/\`${T.accentCrimson}\` vs \`Pending\` in \`${T.headerMutedBg}\`/\`${T.badgeSlateText}\`) that toggles live in \`jsFunctions\`.`,
+        `White card (\`border: 1px solid ${T.border}; border-radius: 13px; padding: 14px;\`) listing 2–4 real medication rows (e.g. \`Metformin 500mg — Oral, twice daily\`, \`Lisinopril 10mg — Oral, once daily\`) — NEVER write \`/* Taken/Pending toggles */\`.`,
+        `Each row ends with a clickable button \`<button type="button" class="rx-toggle">Taken</button>\` styled with \`${T.softRose}\`/\`${T.accentCrimson}\` that toggles between \`Taken\` and \`Pending\` in \`jsFunctions\`.`,
     ].join(" "),
 };

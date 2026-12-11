@@ -16,6 +16,10 @@ import {
 import { getPatientDisplayContext } from "../src/useClinicalContext.ts";
 import { getOpenGenerativeUiDesignSkill, getOpenGenerativeUiPrompt } from "../src/openGenerativeUiPrompt.ts";
 import { LUVELO_OPEN_GEN_UI_COMPONENTS } from "../src/open-gen-ui/registry.ts";
+import {
+    enhanceOpenGenerativeUiContent,
+    stripEmptyCommentSvgs,
+} from "../src/open-gen-ui/sandboxEnhancer.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
@@ -110,6 +114,28 @@ test("classifyTransportError categorizes all failure modes safely without leakin
     assert.equal(scrubbed.includes("ck_pub_secret123"), false);
     assert.equal(scrubbed.includes("jwt.token.value"), false);
     assert.match(scrubbed, /\[REDACTED_KEY\]/);
+});
+
+test("enhanceOpenGenerativeUiContent prepends Luvelo #BE1230 sandbox CSS and collapses empty comment SVGs", () => {
+    const cleaned = stripEmptyCommentSvgs(
+        '<div class="card"><svg><!-- Avatar SVG --></svg><svg width="20" height="20"><circle cx="10" cy="10" r="8" fill="#BE1230"/></svg></div>'
+    );
+    assert.equal(cleaned.includes("<!-- Avatar SVG -->"), false);
+    assert.equal(cleaned.includes('<circle cx="10" cy="10" r="8" fill="#BE1230"/>'), true);
+
+    const enhanced = enhanceOpenGenerativeUiContent({
+        initialHeight: 400,
+        generating: false,
+        css: ".custom-card { padding: 12px; }",
+        cssComplete: true,
+        html: ['<div class="custom-card"><svg><!-- Shield Icon --></svg><button>Details</button></div>'],
+        htmlComplete: true,
+    });
+    assert.match(enhanced.css ?? "", /svg:empty\s*\{\s*display:\s*none;\s*\}/);
+    assert.match(enhanced.css ?? "", /#BE1230/);
+    assert.match(enhanced.css ?? "", /\.custom-card\s*\{\s*padding:\s*12px;\s*\}/);
+    assert.equal(enhanced.html?.[0]?.includes("<!-- Shield Icon -->"), false);
+    assert.equal(enhanced.html?.[0]?.includes("<button>Details</button>"), true);
 });
 
 test("getPatientDisplayContext validates matching PatientId and VisitId and rejects mismatches", () => {

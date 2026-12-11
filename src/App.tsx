@@ -17,6 +17,8 @@ import {
     CopilotChatView,
     CopilotChatMessageView,
     CopilotChatAttachmentQueue,
+    OpenGenerativeUIActivityType,
+    OpenGenerativeUIContentSchema,
     useAgent,
     useAgentContext,
     useCopilotKit,
@@ -30,6 +32,7 @@ import {
     type TransportMode,
 } from "./transport";
 import { getOpenGenerativeUiDesignSkill, getOpenGenerativeUiPrompt } from "./openGenerativeUiPrompt";
+import LuveloOpenGenerativeUIActivity from "./open-gen-ui/LuveloOpenGenUIRenderer";
 import ClinicalContext from "./ClinicalContext";
 import { useClinicalContext } from "./useClinicalContext";
 import PatientContextCard from "./components/PatientContextCard";
@@ -1014,6 +1017,16 @@ export default function App({
         () => ({ designSkill: getOpenGenerativeUiDesignSkill() }),
         []
     );
+    const activityRenderers = useMemo(
+        () => [
+            {
+                activityType: OpenGenerativeUIActivityType,
+                content: OpenGenerativeUIContentSchema,
+                render: LuveloOpenGenerativeUIActivity,
+            },
+        ],
+        []
+    );
     const [cloudError, setCloudError] = useState("");
     const clearCloudError = useCallback(() => setCloudError(""), []);
     const handleProviderError = useCallback((event: {
@@ -1076,6 +1089,7 @@ export default function App({
             messageFilter={normalizeMessages}
             onError={handleProviderError}
             openGenerativeUI={openGenerativeUiConfig}
+            renderActivityMessages={activityRenderers}
         >
             <ClinicalContext />
             <OpenGenerativeUiRoutingContext />

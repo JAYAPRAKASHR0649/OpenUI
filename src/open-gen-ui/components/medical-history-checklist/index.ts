@@ -9,7 +9,6 @@ export const medicalHistoryChecklistSpec: OpenGenUiComponentSpec = {
     name: "Medical History & Conditions Checklist",
     whenToShow: "Medical history records, chronic condition screenings (Diabetes, Hypertension, Asthma, TB, Cancer), or condition checklists.",
     recipe: [
-        `Card container (\`border: 1px solid ${T.border}; border-radius: 13px; background: ${T.surfaceWhite}; padding: 14px;\`) with interactive filter tabs (\`All\`, \`Documented Yes\`, \`Documented No\`, \`Not Documented\`, active pill \`${T.accentCrimson}\`).`,
-        `List compact 2-item condition rows (\`padding: 10px 12px; border-bottom: 1px solid ${T.divider};\`) with condition label on left and color-coded status badge on right (\`${T.infoBg}\`/\`${T.infoText}\` for Yes/No clinical finding, \`${T.surfaceSoft}\`/\`${T.mutedSlate}\` for Not documented).`,
+        `Card (\`border: 1px solid ${T.border}; border-radius: 13px; background: ${T.surfaceWhite}; padding: 14px;\`) with filter pills (\`All\`, \`Yes\`, \`No\`, \`Not documented\`, active \`${T.accentCrimson}\`) and condition rows with clickable Details buttons that reveal real clinical text stored in a hidden \`div\` or \`data-detail\` attribute (NEVER print \`/* Details for ... */\`).`,
     ].join(" "),
 };

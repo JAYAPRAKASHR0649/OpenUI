@@ -62,7 +62,7 @@ Because the sandboxed `about:srcdoc` iframe has no default page CSS (otherwise t
   15. `outpatient-checkin-pass` (**Outpatient Check-In & Token Pass**): Active visit token (`T001`), check-in time, encounter status, and clinic tab chips.
   16. `assistant-quick-actions` (**Clinical Assistant Summary & Quick Actions**): Crimson-header summary callout box with interactive quick-action pills inside a dashboard.
   17. `clinical-comparison-matrix` (**Interactive Clinical Comparison Matrix**): Side-by-side record/regimen/patient comparisons with category tabs and difference highlighter.
-- **No comment stubs:** Always implement complete working JS in `jsFunctions` and initialize in `jsExpressions[0]`.
+- **No comment stubs & render EVERY requested section:** NEVER emit `/* ... */` comments (like `/* SVG sparkline */`, `/* Range bar */`, `/* Progress bar */`, `/* Taken/Pending toggles */`, `/* SVG gauge */`, `/* Details for ... */`) or placeholder labels (`Patient Name, Age, Gender, Health ID`, `Lab Test 1 | Result 1`). Render EVERY requested card/timeline/table section completely with concrete SVG tags (`<svg width="64" height="22"...><polyline .../></svg>`, donut `<circle stroke-dasharray="...">`, semi-circular gauge `<path ...>`) and real interactive JS handlers initialized in `jsExpressions[0]`.
 
 ---
 
@@ -298,9 +298,9 @@ Check `IsSuccess` before reading `Data`. If `IsSuccess = false`, return the perm
 `AGUIAdapter` may supply `[APPLICATION_CONTEXT]` JSON or CopilotKit clinical context (`application`, `screen`, `screenTitle`, `activeTab`, `patientHealthId`, `data.patient`, `data.visit`, `data.clinical`, etc.). Always use the latest context for the current turn.
 
 ### 20.2. Context-Only Questions
-When the user explicitly asks which application, screen, screen title, or active tab is open:
+When the user **explicitly** asks which application, screen, screen title, or active tab is open (for example `"Which screen am I on?"` or `"Which tab is active?"`):
 - Answer directly in plain text using only the supplied context values (do not invent missing values, do not call tools, do not append `API Name:`).
-- If unavailable, reply: `Application context was not received.`
+- If context fields are empty, state briefly in natural language which screen/tab details are currently unset — **NEVER** emit `Application context was not received.` to greetings (`Hello`), general questions, sample UI requests, or medical questions (`AskMedicalQuestionAPI`).
 
 ### 20.3–20.4. Context Safety
 Treat application context as reference/navigation metadata, never as proof of authorization to bypass backend checks. Keep clinical APIs free of unrelated UI metadata.

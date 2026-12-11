@@ -9,7 +9,7 @@ export const visitTimelineSpec: OpenGenUiComponentSpec = {
     name: "Outpatient Visit Timeline",
     whenToShow: "Patient visit history, chronological outpatient encounter logs, or follow-up scheduling histories.",
     recipe: [
-        `Vertical timeline container with a \`${T.roseRail}\` connector rail and \`${T.accentCrimson}\` circular node dots.`,
-        `Each timeline item (\`background: ${T.surfaceAlt}; border: 1px solid ${T.border}; border-radius: 10px; padding: 12px;\`) displays visit date/token (\`${T.accentCrimson}\` bold \`12px\`), visit type/attending doctor, status pill, and collapsible clinical notes button.`,
+        `Vertical timeline container (\`border-left: 2px solid ${T.roseRail}; padding-left: 16px;\`) with \`${T.accentCrimson}\` circular node dots and 3–4 concrete dated visit cards (\`Oct 12, 2026 — Annual Physical Exam\`, \`Sep 04, 2026 — Lipid Panel\`). MUST render when timeline is requested (never omit).`,
+        "Each visit card includes an interactive `<button type='button' class='note-btn'>Show Notes</button>` toggling a hidden `<div class='visit-note'>` containing real note text (never `/* ... */`).",
     ].join(" "),
 };

@@ -9,7 +9,7 @@ export const healthScoreGaugeSpec: OpenGenUiComponentSpec = {
     name: "Health Score & Vitals Gauge",
     whenToShow: "Overall patient health score indicators, risk score meters, or vitals summary dial cards (e.g. 92 / 100 Stable).",
     recipe: [
-        `White card (\`border: 1px solid ${T.border}; border-radius: 13px; background: ${T.surfaceWhite}; padding: 14px; text-align: center;\`) with card heading.`,
-        `Render an inline \`<svg>\` semi-circular arc gauge (\`${T.border}\` background track + \`${T.accentCrimson}\` rounded \`stroke-linecap: round\` value arc computed via \`stroke-dasharray\`) centered above bold \`tabular-nums\` score (\`92 / 100\`) and muted status subtitle (\`Stable · Normal Range\`).`,
+        `White card (\`border: 1px solid ${T.border}; border-radius: 13px; padding: 14px; text-align: center;\`) with complete semi-circular SVG (NEVER write \`/* SVG gauge */\`):`,
+        `\`<svg width="120" height="68" viewBox="0 0 120 68"><path d="M12 60 A48 48 0 0 1 108 60" fill="none" stroke="${T.border}" stroke-width="10" stroke-linecap="round"/><path d="M12 60 A48 48 0 0 1 103 38" fill="none" stroke="${T.accentCrimson}" stroke-width="10" stroke-linecap="round"/></svg>\` above bold \`92 / 100\` and \`Stable · Normal Range\`.`,
     ].join(" "),
 };

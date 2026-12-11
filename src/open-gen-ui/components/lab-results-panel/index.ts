@@ -9,7 +9,6 @@ export const labResultsPanelSpec: OpenGenUiComponentSpec = {
     name: "Recent Laboratory Panel",
     whenToShow: "Lab panels, blood test summaries (HbA1c, Lipid Panel, CBC, Vitamin D3), or diagnostic lab tables with reference ranges.",
     recipe: [
-        `White card (\`border: 1px solid ${T.border}; border-radius: 13px; background: ${T.surfaceWhite}; padding: 14px;\`) with live filter/highlight tabs (\`All\`, \`Normal\`, \`Borderline / Abnormal\`, active fill \`${T.accentCrimson}\`).`,
-        `Responsive table (\`Test Name\`, \`Result\`, \`Reference Range\`, \`Status\`) with muted \`${T.headerMutedBg}\` header and pill status badges (\`Normal\` in \`${T.softRose}\`/\`${T.accentCrimson}\` or \`${T.infoBg}\`/\`${T.infoText}\`, \`Borderline\` in \`${T.warningBg}\`/\`${T.warningText}\`).`,
+        `White card (\`border: 1px solid ${T.border}; border-radius: 13px; padding: 14px;\`) with working filter buttons (\`All\`, \`Normal\`, \`Borderline\`, active \`${T.accentCrimson}\`) and complete 3–4 realistic rows (e.g. \`HbA1c | 5.6% | < 5.7% | Normal\`, \`Triglycerides | 162 mg/dL | < 150 mg/dL | Borderline\`) — NEVER write placeholder text like \`Lab Test 1 | Result 1\`.`,
     ].join(" "),
 };
