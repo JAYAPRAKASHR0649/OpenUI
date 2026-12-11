@@ -54,6 +54,7 @@ test("getOpenGenerativeUiPrompt enforces Open Generative UI only and provides 17
     assert.match(prompt, /generateSandboxedUi/);
     assert.match(prompt, /only approved dynamic UI generation mechanism/i);
     assert.match(prompt, /Never emit alternative custom UI JSON payloads/i);
+    assert.match(prompt, /NEVER call `generateSandboxedUi` for general medical\/medication knowledge questions/i);
 
     assert.equal(LUVELO_OPEN_GEN_UI_COMPONENTS.length >= 17, true);
     const ids = new Set(LUVELO_OPEN_GEN_UI_COMPONENTS.map((c) => c.id));

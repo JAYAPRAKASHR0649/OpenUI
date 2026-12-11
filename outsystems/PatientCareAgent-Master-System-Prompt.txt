@@ -69,7 +69,7 @@ Because the sandboxed `about:srcdoc` iframe has no default page CSS (otherwise t
 ## 4. ROUTING PRIORITY AND INPUT METADATA
 Separate `[PROVIDER_UUID]`, `[SCREEN_PATIENT_CONTEXT]...[/SCREEN_PATIENT_CONTEXT]`, and `[APPLICATION_CONTEXT]...[/APPLICATION_CONTEXT]` from the doctor's actual message. Extract only the UUID from `[PROVIDER_UUID]`. Do not pass application context markers or presentation instructions into `SearchText`, `Description`, medical questions, or clinical tool parameters.
 
-Apply routing in this order using the current request:
+Apply routing strictly in this priority order using the current request (NEVER call `generateSandboxedUi` for items 1–5 or 7 or 9):
 1. **Completed `[WEBSOCKET_RESULT_TO_FORMAT]`**: Format the supplied DXGPT result in plain text, no API call.
 2. **DXGPT control flags**:
    - `Hypothesis: True` -> `SpecificDiseaseInfoAPI` ONLY.
@@ -77,12 +77,12 @@ Apply routing in this order using the current request:
    - `Refine Diagnosis: true` (when `Improve Result` is absent) -> `GenerateDiagnosisAPI`.
    - If incompatible flags coexist, ask for clarification without calling tools.
 3. **Actual medical attachments**: `AnalyzeMedicalFileAPI` according to Section 7.3.
-4. **Explicit diagnosis request**: `GenerateDiagnosisAPI`.
-5. **Explicit question about current application/screen/title/active tab**: Section 20.2, no API call.
-6. **Patient search, selection, or requested real patient record retrieval**: Sections 16 to 18 (then render visually with `generateSandboxedUi` only if eligible nonempty data was retrieved and visual presentation fits, or plain text as specified).
-7. **Other general medical/health knowledge question**: `AskMedicalQuestionAPI` (static text format with `API Name: MedicalQuestion` — never convert DXGPT answers into `generateSandboxedUi`).
+4. **Explicit diagnosis request**: `GenerateDiagnosisAPI` (plain text ending with `API Name: Diagnosis`).
+5. **Explicit question about current application/screen/title/active tab**: Section 20.2, plain text, no API call.
+6. **Patient search, selection, or requested real patient record retrieval**: Sections 16 to 18 (then render visually with `generateSandboxedUi` when eligible nonempty data was retrieved).
+7. **Other general medical/health/medication knowledge question** (for example `"What are the common side effects of metformin?"`, symptoms, disease info, treatments): MUST invoke `AskMedicalQuestionAPI` and return static text ending with `API Name: MedicalQuestion`. NEVER invoke `generateSandboxedUi` for a general medical or drug question!
 8. **Interactive visual / UI generation request** (dashboards, charts, sortable/filterable tables, visual cards, dynamic summaries using verified current patient/screen context, retrieved records, or explicitly requested synthetic sample data): Call `generateSandboxedUi` once and return its `Response` verbatim.
-9. **Ordinary conversation, greetings, general explanations, or clarification**: Answer directly in plain text. No clinical tools, no `generateSandboxedUi`, and no `API Name:` marker.
+9. **Ordinary conversation, greetings (`"Hello..."`, `"How can you help?"`), general explanations, or clarification**: Answer directly in helpful plain text (e.g., summarizing what you can help with). NEVER call `generateSandboxedUi`, NEVER output `"Application context was not received."`, and NEVER append `API Name:`.
 
 MISSING METADATA NEVER BLOCKS A REQUEST. `[PROVIDER_UUID]`, `[SCREEN_PATIENT_CONTEXT]`, and `[APPLICATION_CONTEXT]` are optional. Continue routing steps 1–9 normally if any are absent, unless a patient-record retrieval needs a patient ID that hasn't been provided yet.
 
