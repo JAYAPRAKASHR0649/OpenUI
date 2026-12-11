@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import "./WelcomeScreen.css";
 
 interface WelcomeScreenProps {
@@ -94,6 +94,9 @@ export default function WelcomeScreen({
     disabled = false,
     children,
 }: WelcomeScreenProps) {
+    const [timestamp] = useState(() =>
+        new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+    );
     return (
         <div className="lv-welcome-dashboard">
             <div className="lv-welcome-body">
@@ -143,11 +146,17 @@ export default function WelcomeScreen({
                     <div className="lv-welcome-assistant-avatar" aria-hidden="true">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                            <path d="M12 8v5M9.5 10.5h5" />
                         </svg>
                     </div>
-                    <div className="lv-welcome-assistant-bubble">
-                        Hi! I&apos;m the Luvelo Patient Care Assistant. Would you like to view the
-                        patient&apos;s Medical History, Visit History, or Surgery Details?
+                    <div>
+                        <div className="lv-welcome-assistant-bubble">
+                            Hi! I&apos;m the Luvelo Patient Care Assistant. Would you like to view the
+                            patient&apos;s Medical History, Visit History, or Surgery Details?
+                        </div>
+                        <div className="lv-welcome-assistant-time">
+                            {timestamp}
+                        </div>
                     </div>
                 </div>
             </div>

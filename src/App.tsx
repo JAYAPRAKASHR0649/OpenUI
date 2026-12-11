@@ -783,16 +783,14 @@ function LuveloChat({
             <div className={`luvelo-panel ${isEmbedded || isOpen ? "luvelo-open" : "luvelo-closed"}`} aria-hidden={!isEmbedded && !isOpen}>
                 {!hideHeader && (
                 <header className="luvelo-header">
-                    <div className="luvelo-avatar">
-                        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M6 3v2M10 3v2" />
-                            <path d="M4 5h8v4a4 4 0 0 1-8 0V5Z" />
-                            <path d="M8 13v3a5 5 0 0 0 10 0v-3" />
-                            <circle cx="18" cy="10" r="3" />
+                    <div className="luvelo-avatar" aria-hidden="true">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                            <path d="M12 8v5M9.5 10.5h5" />
                         </svg>
                     </div>
                     <div className="luvelo-brand">
-                        <div className="luvelo-title">Luvelo | ✨ Patient Care Assistant</div>
+                        <div className="luvelo-title">Luvelo &nbsp;|&nbsp; ✨ Patient Care Assistant</div>
                     </div>
                     {hasPatientContext && patient && (
                         <button type="button" className="lv-patient-header-profile"

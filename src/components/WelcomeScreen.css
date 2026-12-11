@@ -154,12 +154,18 @@
     font-size: 13px;
     line-height: 1.45;
     color: #1F2937;
-    max-width: 86%;
+}
+
+.luvelo-widget .lv-welcome-assistant-time {
+    margin-top: 4px;
+    margin-left: 2px;
+    font-size: 11px;
+    color: #6B7280;
 }
 
 .luvelo-widget .lv-welcome-bottom {
     flex-shrink: 0;
-    padding: 4px 10px 10px;
+    padding: 6px 10px 10px;
     border-top: 1px solid #F1F5F9;
     background: #ffffff;
 }
@@ -168,7 +174,8 @@
     .luvelo-widget .lv-welcome-cards-grid {
         grid-template-columns: 1fr;
     }
-    .luvelo-widget .lv-welcome-hero-art {
-        display: none;
+    .luvelo-widget .lv-welcome-hero-art svg {
+        width: 84px;
+        height: 84px;
     }
 }
