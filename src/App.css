@@ -43,11 +43,12 @@
     right: 28px;
     bottom: 28px;
 
-    width: 485px;
-    height: 100%;
+    width: 420px;
+    height: 640px;
 
     max-width: calc(100vw - 32px);
-    max-height: calc(100dvh - 40px);
+    max-height: calc(100dvh - 56px);
+    transform-origin: bottom right;
 
     display: flex;
     flex-direction: column;
@@ -72,7 +73,7 @@
 .luvelo-widget .luvelo-closed {
     visibility: hidden;
     opacity: 0;
-    transform: translateY(15px);
+    transform: translateY(15px) scale(0.92);
     pointer-events: none;
 }
 

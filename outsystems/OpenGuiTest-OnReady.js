@@ -18,9 +18,9 @@
     }
 
     container.id = CONTAINER_ID;
-    container.style.width = "100%";
-    container.style.height = "700px";
-    container.style.minHeight = "700px";
+    container.style.width = "0";
+    container.style.height = "0";
+    container.style.minHeight = "0";
 
     const previousObserver = container[OBSERVER_PROPERTY];
     if (previousObserver) {
@@ -62,7 +62,7 @@
         }
 
         embed.mount(CONTAINER_ID, "", {
-            mode: "embedded",
+            mode: "floating",
             transport: "cloud",
             hideHeader: false,
             agentId: "patient-care-agent",

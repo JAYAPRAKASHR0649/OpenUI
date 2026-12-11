@@ -627,7 +627,7 @@ function LuveloChat({
     }, [agent]);
     const [quickActionRunning, setQuickActionRunning] = useState(false);
     const handleQuickAction = useCallback(async (prompt: string) => {
-        if (!hasPatientContext || processingRef.current || submittingRef.current || agent.isRunning) return;
+        if (processingRef.current || submittingRef.current || agent.isRunning) return;
         setQuickActionRunning(true);
         clearCloudError();
         try {
@@ -641,7 +641,7 @@ function LuveloChat({
         } finally {
             setQuickActionRunning(false);
         }
-    }, [hasPatientContext, agent, submitClinical, clearCloudError, addAssistantMessage]);
+    }, [agent, submitClinical, clearCloudError, addAssistantMessage]);
     const hiddenRequests = useRef(new Set<string>());
     // The hidden request uses the same agent and shared submission lock.
     const requestHypothesis = useCallback(async (content: string): Promise<string> => {
@@ -774,7 +774,10 @@ function LuveloChat({
         <div className={widgetClassName}>
             {!isEmbedded && !isOpen && (
                 <button type="button" className="luvelo-launcher" onClick={() => setIsOpen(true)} aria-label="Open Luvelo AI">
-                    L
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9 9 0 0 1-3.9-.9L3 20.5l1.5-4.6A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4Z" />
+                        <path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" />
+                    </svg>
                 </button>
             )}
             <div className={`luvelo-panel ${isEmbedded || isOpen ? "luvelo-open" : "luvelo-closed"}`} aria-hidden={!isEmbedded && !isOpen}>
@@ -789,11 +792,7 @@ function LuveloChat({
                         </svg>
                     </div>
                     <div className="luvelo-brand">
-                        <div className="luvelo-title">Luvelo AI</div>
-                        <div className="luvelo-subtitle">
-                            <span className="luvelo-status" aria-hidden="true" />
-                            Clinical Assistant
-                        </div>
+                        <div className="luvelo-title">Luvelo | ✨ Patient Care Assistant</div>
                     </div>
                     {hasPatientContext && patient && (
                         <button type="button" className="lv-patient-header-profile"
@@ -855,30 +854,36 @@ function LuveloChat({
                                 console.error("[CopilotKit] Attachment upload failed:", error.message);
                             },
                         }}
-                        labels={{ chatInputPlaceholder: "Ask Luvelo AI anything..." }}
+                        labels={{ chatInputPlaceholder: 'Type your request, e.g., "Show medical history for John Doe"...' }}
                         welcomeScreen={({ input, suggestionView }) => (
                             <WelcomeScreen
-                                hasPatientContext={hasPatientContext}
                                 disabled={isProcessing || quickActionRunning || agent.isRunning}
                                 onMedicalHistory={() => {
-                                    if (!hasPatientContext) return;
+                                    const target = patient?.displayName ? ` for ${patient.displayName}` : "";
+                                    const prompt = `Show medical history${target}, including diagnoses, conditions, allergies, and treatments.`;
                                     if (attachmentCountRef.current > 0) {
-                                        welcomeInputRef.current?.prepareDraft("Summarize the current patient's available medical history using only documented records.");
+                                        welcomeInputRef.current?.prepareDraft(prompt);
                                         return;
                                     }
-                                    void handleQuickAction(
-                                        "Summarize the current patient's available medical history. Use only available patient records. Do not invent missing information. If medical history is unavailable, say so."
-                                    );
+                                    void handleQuickAction(prompt);
                                 }}
-                                onVisitSummary={() => {
+                                onVisitHistory={() => {
+                                    const target = patient?.displayName ? ` for ${patient.displayName}` : "";
+                                    const prompt = `Show visit history${target} as an interactive horizontal alternating timeline with past and upcoming visits, reasons, and notes.`;
                                     if (attachmentCountRef.current > 0) {
-                                        welcomeInputRef.current?.prepareDraft("Summarize the most recent visit for the current patient using available records. Do not invent missing information.");
+                                        welcomeInputRef.current?.prepareDraft(prompt);
                                         return;
                                     }
-                                    void handleQuickAction("Summarize the most recent visit for the current patient using available records. Do not invent missing information.");
+                                    void handleQuickAction(prompt);
                                 }}
-                                onDocumentAnalysis={() => {
-                                    welcomeInputRef.current?.openAttachment();
+                                onSurgeryDetails={() => {
+                                    const target = patient?.displayName ? ` for ${patient.displayName}` : "";
+                                    const prompt = `Show surgery details${target}, including past surgeries, dates, procedure, and outcome.`;
+                                    if (attachmentCountRef.current > 0) {
+                                        welcomeInputRef.current?.prepareDraft(prompt);
+                                        return;
+                                    }
+                                    void handleQuickAction(prompt);
                                 }}
                             >
                                 {suggestionView}
