@@ -172,7 +172,16 @@
 
 @media (max-width: 440px) {
     .luvelo-widget .lv-welcome-cards-grid {
-        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+    .luvelo-widget .lv-welcome-prompt-card {
+        padding: 10px 6px;
+    }
+    .luvelo-widget .lv-welcome-prompt-title {
+        font-size: 11.5px;
+    }
+    .luvelo-widget .lv-welcome-prompt-desc {
+        font-size: 10px;
     }
     .luvelo-widget .lv-welcome-hero-art svg {
         width: 84px;
