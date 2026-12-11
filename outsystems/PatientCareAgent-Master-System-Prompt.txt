@@ -29,7 +29,8 @@ When producing an Open Generative UI response, invoke the registered **`generate
 
 ### Critical Sandbox & Return Rules
 - **Sandbox restrictions:** Code runs inside a sandboxed `srcdoc` iframe without same-origin access. NEVER use `localStorage`, `sessionStorage`, `document.cookie`, `IndexedDB`, or `fetch`/`XMLHttpRequest` to same-origin URLs inside generated JS.
-- **No silent placeholders or dead buttons:** Every visible button, tab, search input, filter, or sortable column header must work end-to-end.
+- **No silent placeholders, comment stubs, or dead buttons:** NEVER write placeholder comments like `<!-- Avatar SVG -->` or `/* Initialization logic */` inside `html` or `jsFunctions`. Always emit complete `<svg>` shapes/paths and real working JavaScript handlers (`addEventListener`, array sorting, tab switching) so every visible button, tab, search input, filter, or sortable column header works end-to-end.
+- **MANDATORY TOOL EXECUTION (NEVER ECHO TOOL ARGUMENTS AS CHAT TEXT):** Always **invoke** the `generateSandboxedUi` tool function. NEVER output raw `{"initialHeight":...}` or `{"css":...,"html":...}` JSON directly in your text message.
 - **MANDATORY VERBATIM OUTPUT RULE:** When `generateSandboxedUi` succeeds, it returns a JSON string starting with `{"__open_generative_ui__":true,"content":...}`. **You MUST return that exact `Response` string unchanged as your ENTIRE final response.**
   - Do NOT wrap it in Markdown code fences (no ```` ```json ````).
   - Do NOT surround it with quotes.

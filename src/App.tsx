@@ -26,6 +26,7 @@ import {
     COPILOTKIT_CONFIG,
     classifyTransportError,
     resolveTransportConfig,
+    sanitizeDiagnosticMessage,
     type TransportMode,
 } from "./transport";
 import { getOpenGenerativeUiDesignSkill, getOpenGenerativeUiPrompt } from "./openGenerativeUiPrompt";
@@ -1030,7 +1031,12 @@ export default function App({
             return;
         }
         setCloudError(classified.userMessage);
-        console.error("[Luvelo] CopilotKit transport error:", event.code, classified.code);
+        console.error(
+            "[Luvelo] CopilotKit transport error:",
+            event.code,
+            classified.code,
+            sanitizeDiagnosticMessage(event.error)
+        );
     }, []);
 
     useEffect(() => {

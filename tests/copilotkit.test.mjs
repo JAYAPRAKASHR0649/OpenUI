@@ -11,6 +11,7 @@ import {
     COPILOTKIT_CONFIG,
     classifyTransportError,
     resolveTransportConfig,
+    sanitizeDiagnosticMessage,
 } from "../src/transport.ts";
 import { getPatientDisplayContext } from "../src/useClinicalContext.ts";
 import { getOpenGenerativeUiDesignSkill, getOpenGenerativeUiPrompt } from "../src/openGenerativeUiPrompt.ts";
@@ -82,6 +83,7 @@ test("getOpenGenerativeUiPrompt enforces Open Generative UI only and provides 17
     assert.match(designSkill, /Health Score & Vitals Gauge/);
     assert.match(designSkill, /Recent Laboratory Panel/);
     assert.match(designSkill, /inline `<svg>`/);
+    assert.match(designSkill, /Never emit placeholder comments/);
 });
 
 test("classifyTransportError categorizes all failure modes safely without leaking secrets", () => {
@@ -101,6 +103,13 @@ test("classifyTransportError categorizes all failure modes safely without leakin
     const classifiedAbort = classifyTransportError(abortErr);
     assert.equal(classifiedAbort.code, "ABORTED");
     assert.equal(classifiedAbort.isAbort, true);
+
+    const scrubbed = sanitizeDiagnosticMessage(
+        new Error("Auth failed with key ck_pub_secret123 and Bearer jwt.token.value")
+    );
+    assert.equal(scrubbed.includes("ck_pub_secret123"), false);
+    assert.equal(scrubbed.includes("jwt.token.value"), false);
+    assert.match(scrubbed, /\[REDACTED_KEY\]/);
 });
 
 test("getPatientDisplayContext validates matching PatientId and VisitId and rejects mismatches", () => {

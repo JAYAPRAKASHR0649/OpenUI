@@ -63,6 +63,8 @@ export function buildLuveloOpenGenUiDesignSkill(): string {
         "",
         "### INTERACTIVITY & EXECUTION CONTRACT",
         "- Put reusable helper functions (including `initUi()`) in `jsFunctions` and call `initUi()` in `jsExpressions[0]`. Never wait for `DOMContentLoaded` or `window.onload`.",
+        "- Never emit placeholder comments like `<!-- Avatar SVG -->` or `/* Initialization logic */`; always write full inline `<svg>` geometry and complete working JS handlers.",
+        "- Always invoke `generateSandboxedUi` via tool call; never output raw `{\"initialHeight\":...}` or `{\"css\":...,\"html\":...}` JSON as plain chat text.",
         "- Never use `localStorage`, `sessionStorage`, `document.cookie`, `fetch` to same-origin URLs, or placeholder relative image filenames.",
         "- Every visible button, tab, search box, toggle pill, or sortable column header must visibly update the DOM when clicked.",
     ].join("\n");

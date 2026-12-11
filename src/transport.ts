@@ -229,3 +229,19 @@ export function classifyTransportError(
         isAbort: false,
     };
 }
+
+/**
+ * Produces a bounded, credential-redacted diagnostic string safe for browser console logging.
+ */
+export function sanitizeDiagnosticMessage(error: unknown, maxLength = 160): string {
+    const raw = error instanceof Error ? error.message : String(error ?? "");
+    const scrubbed = raw
+        .replace(/ck_pub_[A-Za-z0-9_-]+/g, "[REDACTED_KEY]")
+        .replace(/sk_[A-Za-z0-9_-]+/g, "[REDACTED_KEY]")
+        .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    if (!scrubbed) return "Unknown error";
+    return scrubbed.length > maxLength ? `${scrubbed.slice(0, maxLength)}...` : scrubbed;
+}
