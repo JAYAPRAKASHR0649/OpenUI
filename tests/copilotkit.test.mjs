@@ -20,6 +20,16 @@ import {
     enhanceOpenGenerativeUiContent,
     stripEmptyCommentSvgs,
 } from "../src/open-gen-ui/sandboxEnhancer.ts";
+import {
+    CATALOG_ID,
+    clinicalDefinitions,
+} from "../src/a2ui/definitions.ts";
+import {
+    isA2UILikeResponse,
+    readA2UI,
+    readMalformedA2UIFallback,
+    validateA2UIEnvelope,
+} from "../src/components/a2uiParsers.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, "..");
@@ -49,12 +59,12 @@ test("resolveTransportConfig enforces Cloud-only endpoint and credentials", () =
     assert.match(rejectEmptyKey.error ?? "", /public API key is missing/i);
 });
 
-test("getOpenGenerativeUiPrompt enforces Open Generative UI only and provides 17 Luvelo business components", () => {
+test("getOpenGenerativeUiPrompt enforces clean A2UI + Open Generative UI routing and provides 17 Luvelo business components", () => {
     const prompt = getOpenGenerativeUiPrompt();
     assert.match(prompt, /generateSandboxedUi/);
-    assert.match(prompt, /only approved dynamic UI generation mechanism/i);
-    assert.match(prompt, /Never emit alternative custom UI JSON payloads/i);
-    assert.match(prompt, /NEVER call `generateSandboxedUi` for general medical\/medication knowledge questions/i);
+    assert.match(prompt, /GenerateA2UI/);
+    assert.match(prompt, /Never mix A2UI and Open Generative UI in the same response/i);
+    assert.match(prompt, /NEVER call `generateSandboxedUi` or `GenerateA2UI` for general medical\/medication knowledge questions/i);
 
     assert.equal(LUVELO_OPEN_GEN_UI_COMPONENTS.length >= 17, true);
     const ids = new Set(LUVELO_OPEN_GEN_UI_COMPONENTS.map((c) => c.id));
@@ -406,21 +416,131 @@ test("ProxiedCopilotRuntimeAgent preserves multimodal attachments and applies me
     assert.equal(outboundParts[1].mimeType, "application/pdf");
 });
 
-test("Built dist/copilotkit.js bundle exposes CopilotKitEmbed, Open Generative UI only, and removes A2UI, OpenUI Lang, and direct OutSystems URLs", () => {
+test("A2UI parsers and validators preserve v0.9 catalog contracts, normalize root/layout safely, and recover malformed fallback text", () => {
+    assert.equal(Object.keys(clinicalDefinitions).length, 9);
+
+    const envelope = {
+        api_name: "GetPatientDetailsAPI",
+        text_fallback: "Patient John Doe, Male, Age 35.\nAPI Name: GetPatientDetailsAPI",
+        a2ui_operations: [
+            {
+                version: "v0.9",
+                createSurface: {
+                    surfaceId: "patient_card_1",
+                    catalogId: CATALOG_ID,
+                },
+            },
+            {
+                version: "v0.9",
+                updateComponents: {
+                    surfaceId: "patient_card_1",
+                    components: [
+                        {
+                            id: "patient_root",
+                            component: "Column",
+                            children: ["hdr", "row_badges", "vitals_table"],
+                        },
+                        {
+                            id: "hdr",
+                            component: "Heading",
+                            title: "John Doe",
+                            subtitle: "Health ID: HID-1001",
+                        },
+                        {
+                            id: "row_badges",
+                            component: "Row",
+                            children: ["kv_age", "kv_gender", "st_active"],
+                        },
+                        {
+                            id: "kv_age",
+                            component: "KeyValue",
+                            label: "Age",
+                            value: "35",
+                        },
+                        {
+                            id: "kv_gender",
+                            component: "KeyValue",
+                            label: "Gender",
+                            value: "Male",
+                        },
+                        {
+                            id: "st_active",
+                            component: "StatusBadge",
+                            label: "In Progress",
+                            status: "neutral",
+                        },
+                        {
+                            id: "vitals_table",
+                            component: "DataTable",
+                            columns: ["Vital", "Value"],
+                            rows: [
+                                ["BP", "120/80 mmHg"],
+                                ["HR", "76 bpm"],
+                            ],
+                        },
+                    ],
+                },
+            },
+        ],
+    };
+
+    const payload = `Here is the structured summary:\n${JSON.stringify(envelope)}`;
+    const parsed = readA2UI(payload);
+    assert.ok(parsed);
+
+    const validated = validateA2UIEnvelope(parsed);
+    assert.equal(validated.surfaceId, "patient_card_1");
+    const updateOp = validated.operations[1];
+    assert.equal(updateOp.updateComponents.components[0].id, "root");
+    assert.equal(updateOp.updateComponents.components[2].component, "Column");
+
+    assert.throws(() =>
+        validateA2UIEnvelope({
+            ...envelope,
+            a2ui_operations: [
+                {
+                    version: "v0.9",
+                    createSurface: {
+                        surfaceId: "s1",
+                        catalogId: "https://example.com/wrong-catalog.json",
+                    },
+                },
+                {
+                    version: "v0.9",
+                    updateComponents: { surfaceId: "s1", components: [] },
+                },
+            ],
+        }),
+        /Catalog ID mismatch/
+    );
+
+    const malformed = '{"api_name":"GetPatientDetailsAPI","text_fallback":"John Doe is 35 years old.\\nAPI Name: GetPatientDetailsAPI","a2ui_operations":[{"broken":true';
+    assert.equal(isA2UILikeResponse(malformed), true);
+    assert.equal(readMalformedA2UIFallback(malformed), "John Doe is 35 years old.");
+});
+
+test("Built dist/copilotkit.js bundle exposes CopilotKitEmbed, A2UI + Open Generative UI, and removes OpenUI Lang and direct OutSystems URLs", () => {
     const bundlePath = path.join(projectRoot, "dist", "copilotkit.js");
+    const cssPath = path.join(projectRoot, "dist", "copilotkit.css");
     const bundle = fs.readFileSync(bundlePath, "utf8");
+    const css = fs.readFileSync(cssPath, "utf8");
 
     assert.equal(bundle.includes("luvelo-af-1-dev"), false);
     assert.equal(bundle.includes("AGUIAdapter/RunAgent"), false);
     assert.equal(bundle.includes("[A2UI DEBUG]"), false);
-    assert.equal(bundle.includes("luveloCatalog"), false);
+    assert.equal(bundle.includes("[A2UI SURFACE DEBUG]"), false);
     assert.equal(bundle.includes("GetPatientDetailsAPI"), false);
-    assert.equal(bundle.includes("A2UIResponse"), false);
     assert.equal(bundle.includes("OpenUIResponse"), false);
-    assert.equal(bundle.includes("readA2UI"), false);
     assert.equal(bundle.includes("readOpenUI"), false);
     assert.equal(bundle.includes("openUILibrary"), false);
     assert.equal(bundle.includes("openui-lang"), false);
+
+    assert.equal(bundle.includes(CATALOG_ID), true);
+    assert.equal(bundle.includes("lv-a2ui-response"), true);
+    assert.equal(bundle.includes("ClinicalList"), true);
+    assert.equal(css.includes(".lv-a2ui-response"), true);
+    assert.equal(css.includes(".lv-gen-chart-container"), true);
+    assert.equal(css.includes(".lv-gen-clinical-list"), true);
 
     assert.equal(bundle.includes("CopilotKitEmbed"), true);
     assert.equal(bundle.includes("mountValidation"), true);

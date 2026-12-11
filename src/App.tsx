@@ -33,9 +33,16 @@ import {
 } from "./transport";
 import { getOpenGenerativeUiDesignSkill, getOpenGenerativeUiPrompt } from "./openGenerativeUiPrompt";
 import LuveloOpenGenerativeUIActivity from "./open-gen-ui/LuveloOpenGenUIRenderer";
+import { luveloCatalog } from "./a2ui/catalog";
 import ClinicalContext from "./ClinicalContext";
 import { useClinicalContext } from "./useClinicalContext";
 import PatientContextCard from "./components/PatientContextCard";
+import A2UIResponse from "./components/A2UIResponse";
+import {
+    isA2UILikeResponse,
+    readA2UI,
+    readMalformedA2UIFallback,
+} from "./components/a2uiParsers";
 import WelcomeScreen from "./components/WelcomeScreen";
 import SpeechToTextButton from "./components/SpeechToTextButton";
 import MedicalQuestionResults from "./components/MedicalQuestionResults";
@@ -406,6 +413,7 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
     // tool calls with tool results. Split only around completed diagnosis cards.
     const rows: Array<
         | { kind: "messages"; key: string; messages: ChatMessage[] }
+        | { kind: "a2ui"; key: string; content: string }
         | { kind: "diagnosis"; key: string; content: string; originalDescription: string }
         | { kind: "followup"; key: string; content: string; originalDescription: string }
         | { kind: "answers"; key: string; content: string }
@@ -466,8 +474,31 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
         }
 
         const parsed = getDisplayResponse(message.content);
+        const isDxgptControlTurn =
+            /(?:Improve Result|Refine Diagnosis|Hypothesis):\s*true\b/i.test(originalDescription);
+        const a2uiEnvelope =
+            !isLocalReply &&
+            !isDxgptControlTurn &&
+            readA2UI(message.content);
 
-        if (parsed.apiName === "medicalquestion" && parsed.cleanContent) {
+        if (a2uiEnvelope) {
+            flush();
+            rows.push({ kind: "a2ui", key: message.id, content: message.content });
+        } else if (!isLocalReply && !isDxgptControlTurn && isA2UILikeResponse(message.content)) {
+            flush();
+            rows.push({
+                kind: "messages",
+                key: message.id,
+                messages: [
+                    {
+                        ...message,
+                        content:
+                            readMalformedA2UIFallback(message.content) ||
+                            "Unable to display this response safely. Please try again.",
+                    },
+                ],
+            });
+        } else if (parsed.apiName === "medicalquestion" && parsed.cleanContent) {
             flush();
             rows.push({ kind: "medical", key: message.id, content: parsed.cleanContent });
         } else if (parsed.apiName === "followupquestions" && parsed.cleanContent) {
@@ -494,7 +525,7 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
     // Hidden hypothesis requests and tool acknowledgements do not trigger this.
     let latestResponseId: string | undefined;
     for (const row of rows) {
-        if (row.kind === "diagnosis" || row.kind === "medical" || row.kind === "followup") {
+        if (row.kind === "diagnosis" || row.kind === "medical" || row.kind === "followup" || row.kind === "a2ui") {
             latestResponseId = row.key;
         } else if (row.kind === "messages") {
             for (const message of row.messages) {
@@ -533,6 +564,8 @@ function ChatTranscript({ messages, isRunning, localReplies, submitClinical, req
                     <div key={row.key} style={{ display: "flow-root", flex: "0 0 auto", width: "100%", minWidth: 0, position: "relative" }}>
                         {row.kind === "diagnosis" ? (
                             <DiagnosisResults content={row.content} originalDescription={row.originalDescription} onSubmitClinical={submitClinical} onHypothesisRequest={requestHypothesis} />
+                        ) : row.kind === "a2ui" ? (
+                            <A2UIResponse content={row.content} />
                         ) : row.kind === "medical" ? (
                             <MedicalQuestionResults content={row.content} />
                         ) : row.kind === "answers" ? (
@@ -975,10 +1008,72 @@ export default function App({
             }),
         [transport, publicApiKey, agentId, cloudUrl]
     );
-    const buildOutgoingPrefix = useCallback(() => {
-        return screenPatientHealthId
-            ? "[SCREEN_PATIENT_CONTEXT]" + JSON.stringify({ PatientHealthId: screenPatientHealthId }) + "[/SCREEN_PATIENT_CONTEXT]\n\n"
-            : "";
+    const buildOutgoingPrefix = useCallback((rawText: string) => {
+        if (!screenPatientHealthId) return "";
+        if (/(?:Improve Result|Refine Diagnosis|Hypothesis):\s*true\b/i.test(rawText)) {
+            return "";
+        }
+        let prefix =
+            "[SCREEN_PATIENT_CONTEXT]" +
+            JSON.stringify({ PatientHealthId: screenPatientHealthId }) +
+            "[/SCREEN_PATIENT_CONTEXT]\n\n";
+
+        type ClinicalWindow = Window & {
+            LuveloClinicalContext?: {
+                application?: string;
+                screen?: string;
+                data?: Record<string, unknown>;
+            };
+        };
+        const clinicalContext = (window as ClinicalWindow).LuveloClinicalContext;
+        const datasets = clinicalContext?.data;
+        const patientDetails = datasets?.patientDetails;
+        const medicalHistoryRecords = datasets?.medicalHistory;
+        const patientRecord = Array.isArray(patientDetails)
+            ? asObject(asObject(patientDetails[0]).LocalPatient)
+            : {};
+        const historyRecord = Array.isArray(medicalHistoryRecords)
+            ? asObject(asObject(medicalHistoryRecords[0]).LocalMedicalHistory)
+            : {};
+        const normalizedHealthId = String(patientRecord.HealthID ?? "").trim().toUpperCase();
+        const selectedHealthId = screenPatientHealthId.trim().toUpperCase();
+        const patientId = patientRecord.Id;
+        const historyPatientId = historyRecord.PatientId;
+        const samePatient =
+            clinicalContext?.application === "OPD" &&
+            normalizedHealthId !== "" &&
+            normalizedHealthId === selectedHealthId &&
+            typeof patientId === "number" &&
+            typeof historyPatientId === "number" &&
+            patientId === historyPatientId;
+
+        if (samePatient && Object.keys(historyRecord).length > 0) {
+            const conditionFields = [
+                "Diabetes", "Hypertension", "TB", "HeartDisease",
+                "HeartAttack", "Cancer", "ChronicKidney", "Asthma",
+                "Stroke", "Seizures", "EyeHeadInjury", "Obesity",
+                "OtherRespiratory",
+            ];
+            const conditions: Record<string, string> = {};
+            for (const field of conditionFields) {
+                const value = historyRecord[field];
+                conditions[field] = value === 1 ? "Yes" : value === 2 ? "No" : "Unknown";
+            }
+            prefix +=
+                "[AVAILABLE_CLINICAL_CONTEXT]" +
+                JSON.stringify({
+                    source: "OutSystemsAggregate",
+                    patientHealthId: screenPatientHealthId,
+                    availableDatasets: {
+                        medicalHistory: {
+                            status: "loaded",
+                            conditions,
+                        },
+                    },
+                }) +
+                "[/AVAILABLE_CLINICAL_CONTEXT]\n\n";
+        }
+        return prefix;
     }, [screenPatientHealthId]);
     const normalizeMessages: MessageFilter = useCallback((messages) => {
         let lastUserIndex = -1;
@@ -991,7 +1086,12 @@ export default function App({
         return messages.map((message, index) => {
             if (message.role !== "user" || index !== lastUserIndex)
                 return message;
-            const prefix = buildOutgoingPrefix();
+            const rawText = Array.isArray(message.content)
+                ? message.content
+                      .map((part) => (part.type === "text" ? part.text : ""))
+                      .join("\n")
+                : (message.content ?? "");
+            const prefix = buildOutgoingPrefix(rawText);
             if (!prefix) return message;
             if (!Array.isArray(message.content)) {
                 return { ...message, content: prefix + (message.content ?? "") };
@@ -1090,6 +1190,10 @@ export default function App({
             onError={handleProviderError}
             openGenerativeUI={openGenerativeUiConfig}
             renderActivityMessages={activityRenderers}
+            a2ui={{
+                catalog: luveloCatalog,
+                includeSchema: true,
+            }}
         >
             <ClinicalContext />
             <OpenGenerativeUiRoutingContext />
