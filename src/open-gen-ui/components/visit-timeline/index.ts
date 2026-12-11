@@ -2,14 +2,17 @@ import { LUVELO_OPEN_GEN_UI_TOKENS as T } from "../../tokens.ts";
 import type { OpenGenUiComponentSpec } from "../../types.ts";
 
 /**
- * Chronological Outpatient Visit Timeline with crimson axis markers and encounter cards.
+ * Horizontal Alternating Linear Timeline with numbered double-ring nodes (`01`, `02`, ...)
+ * along a segmented `#BE1230` pill track and alternating top/bottom dates & clinical details.
  */
 export const visitTimelineSpec: OpenGenUiComponentSpec = {
     id: "visit-timeline",
     name: "Outpatient Visit Timeline",
-    whenToShow: "Patient visit history, chronological outpatient encounter logs, or follow-up scheduling histories.",
+    whenToShow: "Patient visit history, chronological outpatient encounter logs, milestones, or follow-up timelines.",
     recipe: [
-        `Vertical timeline container (\`border-left: 2px solid ${T.roseRail}; padding-left: 16px;\`) with \`${T.accentCrimson}\` circular node dots and 3–4 concrete dated visit cards (\`Oct 12, 2026 — Annual Physical Exam\`, \`Sep 04, 2026 — Lipid Panel\`). MUST render when timeline is requested (never omit).`,
-        "Each visit card contains `<button type='button' class='note-btn' onclick='toggleNote(this)'>Show Notes</button>` and `<div class='visit-note' style='display:none;margin-top:6px'>Full clinical note text...</div>`. Always define `function toggleNote(btn){ var n=btn.parentElement.querySelector('.visit-note'); if(!n)return; var open=n.style.display==='none'; n.style.display=open?'block':'none'; btn.textContent=open?'Hide Notes':'Show Notes'; }` in `jsFunctions`.",
+        `Horizontal alternating linear timeline card (\`.lv-tl-card\`) with centered title (\`.lv-tl-title\`) and horizontally scrollable 3-band grid (\`.lv-tl-scroll\` -> \`.lv-tl-row\`):`,
+        `each milestone (\`.lv-tl-step\`) has top half (\`.lv-tl-half\`), center pill track (\`.lv-tl-bar-wrap\` with segmented \`.lv-tl-bar\` in \`${T.accentCrimson}\` crimson tones and double-ring numbered \`.lv-tl-node\` -> \`.lv-tl-node-inner\` badge \`01\`, \`02\`, \`03\`...), and bottom half (\`.lv-tl-half.bottom\`).`,
+        "Connect items with vertical stems (`.lv-tl-stem`, `.has-cap` for small square endcap): odd steps (01, 03, 05) place `.lv-tl-date` on top and Title + concise clinical summary on bottom; even steps (02, 04) place Title + concise clinical summary on top and `.lv-tl-date` on bottom (never Lorem ipsum).",
+        "Clicking a `.lv-tl-node` or step toggles its `.visit-note` block cleanly via `toggleNote(el)` defined in `jsFunctions`.",
     ].join(" "),
 };
